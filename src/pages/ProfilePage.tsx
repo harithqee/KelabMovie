@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { CheckIcon, PencilIcon, PlusIcon } from '../components/Icons';
+import { CheckIcon, ChevronRightIcon, PencilIcon, PlusIcon } from '../components/Icons';
 import { MovieImage } from '../components/MovieImage';
 import { EmptyState, Page } from '../components/Page';
 import { AvatarEditor } from '../components/profile/AvatarEditor';
@@ -11,6 +11,7 @@ import { ReviewCard } from '../components/reviews/ReviewCard';
 import { Stars } from '../components/Stars';
 import { useLookup } from '../hooks/useCatalogData';
 import { useCurrentUser } from '../hooks/useCurrent';
+import { useTasteMatchWith } from '../hooks/useTasteMatches';
 import { useStore } from '../store/useStore';
 import { useUI } from '../store/useUI';
 import type { Group, Movie, Review, User } from '../types';
@@ -131,6 +132,8 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
           </div>
         )}
       </div>
+
+      {!canEdit && <MatchBanner user={user} isMe={isMe} />}
 
       <div className="mt-12">
         <FavouriteFilms userId={user.id} editable={canEdit} isMe={isMe} />
@@ -277,5 +280,27 @@ function DetailsForm() {
         Save changes
       </Button>
     </form>
+  );
+}
+
+/** Your profile: a way into Movie Match. Someone else's: how close your taste is to theirs. */
+function MatchBanner({ user, isMe }: { user: User; isMe: boolean }) {
+  const match = useTasteMatchWith(user.id);
+  if (!isMe && !match) return null;
+  return (
+    <Link
+      to={isMe ? '/match' : `/match?with=${user.id}`}
+      className="mt-10 flex items-center gap-7 rounded-lg p-7 transition-opacity duration-instant hover:opacity-90"
+      style={{ background: 'linear-gradient(120deg, #6b52dc 0%, #2a1f66 60%, #141414 100%)' }}
+    >
+      {match && <span className="font-display text-xl leading-none">{match.percent}%</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block text-md font-bold">{isMe ? 'Find your movie twin' : `${match!.label} with ${user.name}`}</span>
+        <span className="block text-sm">
+          {isMe ? 'See who on Kelab Movie has the taste closest to yours.' : 'See what you both love and what they’d pick for you.'}
+        </span>
+      </span>
+      <ChevronRightIcon width={24} height={24} aria-hidden />
+    </Link>
   );
 }

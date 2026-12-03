@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { SearchIcon, SpinnerIcon } from '../components/Icons';
 import { GenreChips } from '../components/GenreChips';
 import { Page } from '../components/Page';
+import { PeopleResults, usePeopleSearch } from '../components/PeopleResults';
 import { PosterCard } from '../components/PosterCard';
 import { usePool } from '../hooks/useCatalogData';
 import { useMovieSearch } from '../hooks/useMovieSearch';
@@ -26,20 +27,26 @@ export default function SearchPage() {
     return [...titleHits, ...genreHits].filter((m) => !seen.has(m.id) && seen.add(m.id));
   }, [term, pool, titleHits]);
 
+  const people = usePeopleSearch(q);
+
   const setQuery = (value: string) => setParams(value ? { q: value } : {}, { replace: true });
 
-  let status = source === 'tmdb' ? 'Search any movie on TMDB by title, or pick a genre.' : `Start typing to search ${pool.length} movies.`;
+  let status =
+    source === 'tmdb'
+      ? 'Search any movie on TMDB by title, pick a genre, or find people by name.'
+      : `Start typing to search ${pool.length} movies or find people by name.`;
   if (term) {
+    const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     status = searching
       ? 'Searching…'
-      : `${results.length} ${results.length === 1 ? 'result' : 'results'} for “${q.trim()}”`;
+      : `${count(results.length, 'movie', 'movies')}${people.length ? ` and ${count(people.length, 'person', 'people')}` : ''} for “${q.trim()}”`;
   }
 
   return (
     <Page title="Search">
       <div className="relative max-w-xl">
         <label htmlFor="search" className="sr-only">
-          Search by title or genre
+          Search movies by title or genre, or people by name
         </label>
         <SearchIcon className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-text-secondary" />
         <input
@@ -48,7 +55,7 @@ export default function SearchPage() {
           autoFocus
           value={q}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Title or genre, e.g. Horror"
+          placeholder="Movie, genre or person, e.g. Horror"
           className="w-full rounded-sm border border-text-secondary bg-surface-strong py-3 pl-12 pr-5 text-md text-text-primary placeholder:text-text-secondary hover:border-text-primary"
         />
       </div>
@@ -63,8 +70,16 @@ export default function SearchPage() {
           {searchError}
         </p>
       )}
+      <PeopleResults people={people} />
       {term && !searching && !searchError && results.length === 0 && (
-        <p className="mt-3 text-sm">No movies match. Try a different title or a genre like Comedy.</p>
+        <p className="mt-6 text-sm">
+          {people.length ? 'No movies match.' : 'No movies or people match.'} Try a different title, a name, or a genre like Comedy.
+        </p>
+      )}
+      {people.length > 0 && results.length > 0 && (
+        <h2 className="mt-10 text-md font-bold">
+          Movies <span className="font-normal text-text-secondary">({results.length})</span>
+        </h2>
       )}
       <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
         {results.map((m) => (

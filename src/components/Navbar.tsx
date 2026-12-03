@@ -3,6 +3,8 @@ import { Link, NavLink } from 'react-router-dom';
 import { useCurrentGroup, useCurrentUser } from '../hooks/useCurrent';
 import { GroupPhoto } from './groups/GroupPhoto';
 import { useStore } from '../store/useStore';
+import { firebaseEnabled } from '../lib/firebase';
+import { AccountMenu } from './AccountMenu';
 import { UserAvatar } from './Avatar';
 import { Logo } from './Logo';
 import { BookmarkIcon, CardsIcon, ChevronDownIcon, HomeIcon, SearchIcon, StarIcon, UserIcon, UsersIcon } from './Icons';
@@ -102,7 +104,10 @@ export function Navbar() {
               <span className="truncate">{group ? group.name : 'Join a group'}</span>
             </Link>
 
-            {/* User switcher: avatar + native select in one pill, so it stays keyboard and screen-reader friendly */}
+            {firebaseEnabled ? (
+              <AccountMenu />
+            ) : (
+            /* User switcher (demo mode): avatar + native select in one pill, so it stays keyboard and screen-reader friendly */
             <div className="relative flex h-11 items-center rounded-full border border-text-secondary pl-1 pr-3 transition-colors duration-instant hover:border-text-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
               <UserAvatar userId={user.id} />
               <label htmlFor="switch-user" className="sr-only">
@@ -122,6 +127,7 @@ export function Navbar() {
               </select>
               <ChevronDownIcon width={16} height={16} className="pointer-events-none absolute right-3" />
             </div>
+            )}
           </div>
         </div>
       </header>

@@ -15,11 +15,12 @@ const inputClass =
   'mt-2 w-full rounded-sm border border-text-secondary bg-surface-base px-5 py-3 text-sm text-text-primary placeholder:text-text-secondary hover:border-text-primary aria-[invalid=true]:border-accent';
 
 /**
- * Admin-only editor for a group's photo, name and description.
+ * Admin-only editor for a group's photo, name and description, with a confirmed delete at the bottom.
  * Changes are kept in the form until "Save changes", so Cancel throws them away.
  */
 export function EditGroupModal({ group, open, onClose }: { group: Group; open: boolean; onClose: () => void }) {
   const updateGroup = useStore((s) => s.updateGroup);
+  const deleteGroup = useStore((s) => s.deleteGroup);
   const showToast = useUI((s) => s.showToast);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -30,6 +31,9 @@ export function EditGroupModal({ group, open, onClose }: { group: Group; open: b
   const [photoError, setPhotoError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Start from the saved details each time the dialog opens.
   useEffect(() => {
@@ -39,6 +43,8 @@ export function EditGroupModal({ group, open, onClose }: { group: Group; open: b
     setPhoto(group.photo);
     setNameError('');
     setPhotoError('');
+    setConfirmDelete(false);
+    setDeleteError('');
   }, [open, group]);
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -67,6 +73,30 @@ export function EditGroupModal({ group, open, onClose }: { group: Group; open: b
     showToast('Group details saved');
     onClose();
   };
+
+  const onDelete = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    let ok = false;
+    try {
+      ok = await deleteGroup(group.id);
+    } catch (err) {
+      console.error('[groups] delete failed', err);
+      setDeleting(false);
+      const code = (err as { code?: string }).code;
+      return setDeleteError(
+        code === 'permission-denied'
+          ? "Firebase didn't allow the delete. Make sure the latest security rules are deployed (npx firebase deploy --only firestore)."
+          : "Couldn't delete the group. Check your connection and try again.",
+      );
+    }
+    setDeleting(false);
+    if (!ok) return setDeleteError('Only the group admin can delete it.');
+    showToast(`Deleted ${group.name}`);
+    onClose();
+  };
+
+  const busy = saving || deleting;
 
   return (
     <Modal open={open} onClose={onClose} labelledBy="edit-group-title" className="max-w-lg">
@@ -149,13 +179,47 @@ export function EditGroupModal({ group, open, onClose }: { group: Group; open: b
         </p>
 
         <div className="mt-8 flex flex-wrap justify-end gap-5">
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" icon={null} loading={saving} disabled={processing}>
+          <Button type="submit" icon={null} loading={saving} disabled={processing || deleting}>
             Save changes
           </Button>
         </div>
+
+        <section aria-labelledby="delete-group-title" className="mt-10 border-t border-text-primary/10 pt-8">
+          <h3 id="delete-group-title" className="text-sm font-bold">
+            Danger zone
+          </h3>
+          {!confirmDelete ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-5">
+              <p className="max-w-xs text-sm text-text-secondary">Delete this group for everyone in it. This can't be undone.</p>
+              <Button variant="ghost" size="sm" icon={null} disabled={busy} onClick={() => setConfirmDelete(true)} className="border-accent text-accent hover:bg-accent/10">
+                Delete group
+              </Button>
+            </div>
+          ) : (
+            <div role="alert" className="mt-3 rounded-sm border border-accent/60 bg-accent/10 p-6">
+              <p className="text-sm">
+                Delete <strong>{group.name}</strong>? Its {group.memberIds.length} {group.memberIds.length === 1 ? 'member loses' : 'members lose'} the
+                group's swipes, matches, watched list and reviews. Public reviews and wishlists stay. This can't be undone.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-end gap-4">
+                <Button variant="ghost" size="sm" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+                  Keep group
+                </Button>
+                <Button variant="accent" size="sm" icon={null} loading={deleting} onClick={onDelete}>
+                  {deleting ? 'Deleting…' : 'Yes, delete group'}
+                </Button>
+              </div>
+            </div>
+          )}
+          {deleteError && (
+            <p role="alert" className="mt-3 text-sm font-bold">
+              {deleteError}
+            </p>
+          )}
+        </section>
       </form>
     </Modal>
   );

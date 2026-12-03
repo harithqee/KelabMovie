@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { firebaseEnabled } from '../lib/firebase';
 import { isMatch } from '../lib/movies';
+import * as remote from '../lib/remote';
 import type { CommunityReview, Group, GroupDetails, GroupVotes, Review, User, Vote } from '../types';
 
 export type JoinResult = 'joined' | 'not-found' | 'already-member';
@@ -36,9 +38,12 @@ interface Actions {
   removeFavourite: (movieId: string) => void;
   switchGroup: (groupId: string) => void;
   createGroup: (name: string) => Group;
-  joinGroup: (code: string) => JoinResult;
+  /** Async because with Firebase the code is looked up on the server. */
+  joinGroup: (code: string) => Promise<JoinResult>;
   /** Changes name, description or photo (null removes it). Only the group's admin can; returns false otherwise. */
   updateGroup: (groupId: string, details: GroupDetails) => boolean;
+  /** Deletes the group for everyone, with its votes, reviews and watched list. Only the admin can; returns false otherwise. */
+  deleteGroup: (groupId: string) => Promise<boolean>;
   /** Returns true when this vote completes a group match. */
   vote: (movieId: string, vote: Vote) => boolean;
   addToDeck: (movieId: string) => void;
@@ -110,13 +115,30 @@ const seed: Data = {
   },
 };
 
+// With Firebase, everything comes from Firestore (see lib/sync.ts); the demo seed is only for local mode.
+const empty: Data = {
+  users: [],
+  groups: [],
+  currentUserId: '',
+  currentGroupId: null,
+  votes: {},
+  deckQueue: {},
+  watched: {},
+  reviews: {},
+  wishlists: {},
+  communityReviews: [],
+  following: {},
+};
+
 export const useStore = create<Data & Actions>()(
   persist(
     (set, get) => ({
-      ...seed,
+      ...(firebaseEnabled ? empty : seed),
 
       switchUser: (userId) =>
         set((s) => {
+          // With Firebase you are whoever is signed in.
+          if (firebaseEnabled) return {};
           const inCurrent = s.groups.find((g) => g.id === s.currentGroupId)?.memberIds.includes(userId);
           return {
             currentUserId: userId,
@@ -124,21 +146,29 @@ export const useStore = create<Data & Actions>()(
           };
         }),
 
-      renameUser: (name) =>
-        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, name } : u)) })),
+      renameUser: (name) => {
+        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, name } : u)) }));
+        remote.updateProfile(get().currentUserId, { name });
+      },
 
-      setAvatar: (dataUrl) =>
-        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, avatar: dataUrl ?? undefined } : u)) })),
+      setAvatar: (dataUrl) => {
+        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, avatar: dataUrl ?? undefined } : u)) }));
+        remote.updateProfile(get().currentUserId, { avatar: dataUrl });
+      },
 
-      setBio: (bio) =>
-        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, bio: bio.trim() || undefined } : u)) })),
+      setBio: (bio) => {
+        set((s) => ({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, bio: bio.trim() || undefined } : u)) }));
+        remote.updateProfile(get().currentUserId, { bio: bio.trim() || null });
+      },
 
       toggleFollow: (userId) => {
         const s = get();
         if (userId === s.currentUserId) return false;
         const mine = s.following[s.currentUserId] ?? [];
         const now = !mine.includes(userId);
-        set({ following: { ...s.following, [s.currentUserId]: now ? [...mine, userId] : mine.filter((id) => id !== userId) } });
+        const next = now ? [...mine, userId] : mine.filter((id) => id !== userId);
+        set({ following: { ...s.following, [s.currentUserId]: next } });
+        remote.setFollowing(s.currentUserId, next);
         return now;
       },
 
@@ -147,27 +177,41 @@ export const useStore = create<Data & Actions>()(
         const me = s.users.find((u) => u.id === s.currentUserId);
         const favs = me?.favourites ?? [];
         if (!me || favs.includes(movieId) || favs.length >= MAX_FAVOURITES) return false;
-        set({ users: s.users.map((u) => (u.id === me.id ? { ...u, favourites: [...favs, movieId] } : u)) });
+        const next = [...favs, movieId];
+        set({ users: s.users.map((u) => (u.id === me.id ? { ...u, favourites: next } : u)) });
+        remote.updateProfile(me.id, { favourites: next });
         return true;
       },
 
-      removeFavourite: (movieId) =>
-        set((s) => ({
-          users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, favourites: (u.favourites ?? []).filter((id) => id !== movieId) } : u)),
-        })),
+      removeFavourite: (movieId) => {
+        const s = get();
+        const next = (s.users.find((u) => u.id === s.currentUserId)?.favourites ?? []).filter((id) => id !== movieId);
+        set({ users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, favourites: next } : u)) });
+        remote.updateProfile(s.currentUserId, { favourites: next });
+      },
 
       switchGroup: (groupId) => set({ currentGroupId: groupId }),
 
       createGroup: (name) => {
         const s = get();
-        const group: Group = { id: `g${Date.now().toString(36)}`, name, code: makeCode(s.groups), memberIds: [s.currentUserId], adminId: s.currentUserId };
+        const id = firebaseEnabled ? remote.newGroupId() : `g${Date.now().toString(36)}`;
+        const group: Group = { id, name, code: makeCode(s.groups), memberIds: [s.currentUserId], adminId: s.currentUserId };
         set({ groups: [...s.groups, group], currentGroupId: group.id });
+        remote.createGroup(group);
         return group;
       },
 
-      joinGroup: (code) => {
+      joinGroup: async (code) => {
         const s = get();
-        const group = s.groups.find((g) => g.code === code.trim().toUpperCase());
+        const clean = code.trim().toUpperCase();
+        const group = s.groups.find((g) => g.code === clean);
+        if (firebaseEnabled && !group?.memberIds.includes(s.currentUserId)) {
+          // Groups you're not in aren't readable, so look the code up on the server.
+          const groupId = await remote.joinGroupByCode(clean, s.currentUserId);
+          if (!groupId) return 'not-found';
+          set({ currentGroupId: groupId });
+          return 'joined';
+        }
         if (!group) return 'not-found';
         if (group.memberIds.includes(s.currentUserId)) {
           set({ currentGroupId: group.id });
@@ -180,6 +224,27 @@ export const useStore = create<Data & Actions>()(
         return 'joined';
       },
 
+      deleteGroup: async (groupId) => {
+        const group = get().groups.find((g) => g.id === groupId);
+        if (!group || group.adminId !== get().currentUserId) return false;
+        // Server first, so a failed delete doesn't make the group vanish only on this device.
+        if (firebaseEnabled) await remote.deleteGroup(group);
+        set((s) => {
+          const drop = <T>(rec: Record<string, T>) => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== groupId));
+          const groups = s.groups.filter((g) => g.id !== groupId);
+          const next = s.currentGroupId === groupId ? (groups.find((g) => g.memberIds.includes(s.currentUserId))?.id ?? null) : s.currentGroupId;
+          return {
+            groups,
+            currentGroupId: next,
+            votes: drop(s.votes),
+            watched: drop(s.watched),
+            reviews: drop(s.reviews),
+            deckQueue: Object.fromEntries(Object.entries(s.deckQueue).filter(([k]) => !k.startsWith(`${groupId}:`))),
+          };
+        });
+        return true;
+      },
+
       updateGroup: (groupId, details) => {
         const s = get();
         const group = s.groups.find((g) => g.id === groupId);
@@ -189,6 +254,11 @@ export const useStore = create<Data & Actions>()(
         if (details.description !== undefined) next.description = details.description.trim() || undefined;
         if (details.photo !== undefined) next.photo = details.photo ?? undefined;
         set({ groups: s.groups.map((g) => (g.id === groupId ? next : g)) });
+        remote.updateGroup(groupId, {
+          name: details.name !== undefined ? next.name : undefined,
+          description: details.description !== undefined ? (next.description ?? null) : undefined,
+          photo: details.photo,
+        });
         return true;
       },
 
@@ -201,10 +271,13 @@ export const useStore = create<Data & Actions>()(
         const key = deckKey(gid, uid);
         const group = s.groups.find((g) => g.id === gid);
         const matched = v === 'like' && !!group && isMatch(group, groupVotes, movieId);
+        const queue = s.deckQueue[key] ?? [];
         set({
           votes: { ...s.votes, [gid]: groupVotes },
-          deckQueue: { ...s.deckQueue, [key]: (s.deckQueue[key] ?? []).filter((id) => id !== movieId) },
+          deckQueue: { ...s.deckQueue, [key]: queue.filter((id) => id !== movieId) },
         });
+        remote.castVote(gid, uid, movieId, v);
+        if (queue.includes(movieId)) remote.setDeck(gid, uid, queue.filter((id) => id !== movieId));
         return matched;
       },
 
@@ -223,19 +296,25 @@ export const useStore = create<Data & Actions>()(
           likes: existing?.likes ?? [],
         };
         set({ communityReviews: [review, ...s.communityReviews.filter((r) => r.id !== review.id)] });
+        remote.saveCommunityReview(review);
       },
 
-      deleteCommunityReview: (reviewId) =>
-        set((s) => ({ communityReviews: s.communityReviews.filter((r) => !(r.id === reviewId && r.userId === s.currentUserId)) })),
+      deleteCommunityReview: (reviewId) => {
+        const s = get();
+        if (!s.communityReviews.some((r) => r.id === reviewId && r.userId === s.currentUserId)) return;
+        set({ communityReviews: s.communityReviews.filter((r) => r.id !== reviewId) });
+        remote.deleteCommunityReview(reviewId);
+      },
 
-      toggleReviewLike: (reviewId) =>
-        set((s) => ({
-          communityReviews: s.communityReviews.map((r) =>
-            r.id !== reviewId || r.userId === s.currentUserId
-              ? r
-              : { ...r, likes: r.likes.includes(s.currentUserId) ? r.likes.filter((id) => id !== s.currentUserId) : [...r.likes, s.currentUserId] },
-          ),
-        })),
+      toggleReviewLike: (reviewId) => {
+        const s = get();
+        const review = s.communityReviews.find((r) => r.id === reviewId);
+        if (!review || review.userId === s.currentUserId) return;
+        const liked = !review.likes.includes(s.currentUserId);
+        const likes = liked ? [...review.likes, s.currentUserId] : review.likes.filter((id) => id !== s.currentUserId);
+        set({ communityReviews: s.communityReviews.map((r) => (r.id === reviewId ? { ...r, likes } : r)) });
+        remote.setReviewLike(reviewId, s.currentUserId, liked);
+      },
 
       addToDeck: (movieId) => {
         const s = get();
@@ -244,6 +323,7 @@ export const useStore = create<Data & Actions>()(
         const queue = s.deckQueue[key] ?? [];
         if (queue.includes(movieId)) return;
         set({ deckQueue: { ...s.deckQueue, [key]: [movieId, ...queue] } });
+        remote.setDeck(s.currentGroupId, s.currentUserId, [movieId, ...queue]);
       },
 
       markWatched: (movieId) => {
@@ -251,18 +331,16 @@ export const useStore = create<Data & Actions>()(
         const gid = s.currentGroupId;
         if (!gid || s.watched[gid]?.includes(movieId)) return;
         set({ watched: { ...s.watched, [gid]: [...(s.watched[gid] ?? []), movieId] } });
+        remote.markWatched(gid, movieId);
       },
 
       toggleWishlist: (movieId) => {
         const s = get();
         const list = s.wishlists[s.currentUserId] ?? [];
         const adding = !list.includes(movieId);
-        set({
-          wishlists: {
-            ...s.wishlists,
-            [s.currentUserId]: adding ? [movieId, ...list] : list.filter((id) => id !== movieId),
-          },
-        });
+        const next = adding ? [movieId, ...list] : list.filter((id) => id !== movieId);
+        set({ wishlists: { ...s.wishlists, [s.currentUserId]: next } });
+        remote.setWishlist(s.currentUserId, next);
         return adding;
       },
 
@@ -278,11 +356,14 @@ export const useStore = create<Data & Actions>()(
             [gid]: { ...s.reviews[gid], [movieId]: [...list.filter((r) => r.userId !== s.currentUserId), review] },
           },
         });
+        remote.saveGroupReview(gid, movieId, review);
       },
     }),
     {
-      name: 'flickpick-store',
+      // Firebase mode keeps its data in Firestore's own offline cache; only remember the open group here.
+      name: firebaseEnabled ? 'kelab-firebase-session' : 'flickpick-store',
       version: 3,
+      partialize: (s) => (firebaseEnabled ? { currentGroupId: s.currentGroupId } : s) as Data & Actions,
       // v1 groups had no admin. Demo groups take theirs from the seed; others get the first member (the creator).
       migrate: (persisted, version) => {
         const state = persisted as Data;

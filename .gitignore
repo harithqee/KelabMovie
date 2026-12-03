@@ -2,3 +2,7 @@ node_modules
 dist
 *.local
 .env
+*.firebase-debug.log
+firebase-debug.log
+firestore-debug.log
+.firebase/

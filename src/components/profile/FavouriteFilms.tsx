@@ -5,7 +5,7 @@ import { useMovieSearch } from '../../hooks/useMovieSearch';
 import { MAX_FAVOURITES, useStore } from '../../store/useStore';
 import { useUI } from '../../store/useUI';
 import type { Movie } from '../../types';
-import { Button, IconButton } from '../Button';
+import { IconButton } from '../Button';
 import { PlusIcon, SearchIcon, SpinnerIcon, StarIcon, XIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { MovieImage } from '../MovieImage';
@@ -33,7 +33,7 @@ export function FavouriteFilms({ userId, editable, isMe = false }: { userId: str
           {isMe ? 'You haven’t picked any favourite films yet. Choose “Edit profile” to add some.' : `${user?.name ?? 'They'} hasn’t picked any favourite films yet.`}
         </p>
       )}
-      <ul className="mt-5 grid grid-cols-2 gap-5 md:grid-cols-4">
+      <ul className="mt-5 grid grid-cols-4 gap-3 md:gap-5">
         {favourites.map((m) => (
           <li key={m.id}>
             <FavouriteCard movie={m} userId={userId} name={isMe ? 'You' : (user?.name ?? 'They')} editable={editable} isMe={isMe} />
@@ -44,10 +44,10 @@ export function FavouriteFilms({ userId, editable, isMe = false }: { userId: str
             <button
               type="button"
               onClick={() => setPicking(true)}
-              className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-3 rounded-xs border-2 border-dashed border-text-secondary/60 text-sm text-text-primary transition-colors duration-instant hover:border-text-primary hover:bg-text-primary/5 active:bg-text-primary/10"
+              className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-3 rounded-xs border-2 border-dashed border-text-secondary/60 p-2 text-center text-xs text-text-primary md:text-sm transition-colors duration-instant hover:border-text-primary hover:bg-text-primary/5 active:bg-text-primary/10"
             >
               <PlusIcon width={28} height={28} />
-              Add a favourite
+              <span className="max-md:sr-only">Add a favourite</span>
             </button>
           </li>
         ))}
@@ -63,6 +63,7 @@ function FavouriteCard({ movie, userId, name, editable, isMe }: { movie: Movie; 
   const openDetails = useUI((s) => s.openDetails);
   const [showSpoilers, setShowSpoilers] = useState(false);
 
+  // Four columns on phones are narrow, so text is a size smaller there.
   return (
     <article className="flex h-full flex-col gap-3" aria-label={`Favourite: ${movie.title}`}>
       <div className="relative">
@@ -70,46 +71,50 @@ function FavouriteCard({ movie, userId, name, editable, isMe }: { movie: Movie; 
           <MovieImage src={movie.poster} alt="" title={movie.title} className="aspect-[2/3] w-full rounded-xs shadow-card" />
         </button>
         {editable && (
-          <IconButton label={`Remove ${movie.title} from favourites`} onClick={() => removeFavourite(movie.id)} className="absolute right-3 top-3">
+          <IconButton label={`Remove ${movie.title} from favourites`} onClick={() => removeFavourite(movie.id)} className="absolute right-1 top-1 max-md:h-8 max-md:w-8 md:right-3 md:top-3">
             <XIcon width={18} height={18} />
           </IconButton>
         )}
       </div>
       <div className="min-w-0">
-        <h3 className="truncate text-sm font-bold">
-          {movie.title} {movie.year > 0 && <span className="font-normal text-text-secondary">{movie.year}</span>}
+        <h3 className="truncate text-xs font-bold md:text-sm">
+          {movie.title} {movie.year > 0 && <span className="font-normal text-text-secondary max-md:hidden">{movie.year}</span>}
         </h3>
         {review ? (
-          <div className="mt-2 space-y-2">
-            <Stars value={review.stars} size={16} />
+          <div className="mt-2 space-y-2 text-xs md:text-sm">
+            <Stars value={review.stars} size={14} />
             {review.withUserIds && review.withUserIds.length > 0 && (
-              <p className="text-sm">
+              <p>
                 <span className="text-text-secondary">With</span> <PeopleLinks ids={review.withUserIds} />
               </p>
             )}
             {review.text &&
               (review.spoilers && !showSpoilers ? (
-                <p className="text-sm">
-                  <span className="text-text-secondary">Contains spoilers.</span>{' '}
+                <p>
+                  <span className="text-text-secondary">Spoilers.</span>{' '}
                   <button type="button" onClick={() => setShowSpoilers(true)} className="rounded-xs font-bold underline hover:text-accent">
                     Show
                   </button>
                 </p>
               ) : (
-                <p className="line-clamp-4 text-sm">“{review.text}”</p>
+                <p className="line-clamp-5 break-words md:line-clamp-4">“{review.text}”</p>
               ))}
             {editable && (
-              <button type="button" onClick={() => openDetails(movie.id, true)} className="rounded-xs text-sm font-bold underline hover:text-accent">
+              <button type="button" onClick={() => openDetails(movie.id, true)} className="rounded-xs font-bold underline hover:text-accent">
                 Edit review
               </button>
             )}
           </div>
         ) : editable ? (
-          <Button size="sm" variant="ghost" icon={<StarIcon width={16} height={16} />} className="mt-2" onClick={() => openDetails(movie.id, true)}>
-            Write your review
-          </Button>
+          <button
+            type="button"
+            onClick={() => openDetails(movie.id, true)}
+            className="mt-2 inline-flex items-center gap-2 rounded-xs text-xs font-bold underline hover:text-accent md:text-sm"
+          >
+            <StarIcon width={14} height={14} filled={false} /> Write review
+          </button>
         ) : (
-          <p className="mt-2 text-sm text-text-secondary">{isMe ? 'You haven’t' : `${name} hasn’t`} reviewed this yet.</p>
+          <p className="mt-2 text-xs text-text-secondary md:text-sm">{isMe ? 'You haven’t' : `${name} hasn’t`} reviewed this yet.</p>
         )}
       </div>
     </article>

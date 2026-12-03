@@ -1,0 +1,156 @@
+rules_version = '2';
+
+// Kelab Movie. Data layout is described in src/lib/remote.ts.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function groupDoc(gid) { return get(/databases/$(database)/documents/groups/$(gid)); }
+    function isMember(gid) { return signedIn() && me() in groupDoc(gid).data.memberIds; }
+    function isAdmin(gid) { return signedIn() && groupDoc(gid).data.adminId == me(); }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function text(v, max) { return v is string && v.size() <= max; }
+    function ids(v, max) { return v is list && v.size() <= max; }
+    function opt(d, key) { return !(key in d); }
+
+    // ---------- profiles: readable by anyone signed in, written only by their owner ----------
+    function validUser(d) {
+      return d.keys().hasOnly(['name', 'avatar', 'bio', 'favourites', 'following', 'wishlist', 'createdAt'])
+        && text(d.name, 60) && d.name.size() > 0
+        && (opt(d, 'avatar') || text(d.avatar, 300000))   // 256px JPEG data URL or a Google photo URL
+        && (opt(d, 'bio') || text(d.bio, 150))
+        && (opt(d, 'favourites') || ids(d.favourites, 4))
+        && (opt(d, 'following') || ids(d.following, 2000))
+        && (opt(d, 'wishlist') || ids(d.wishlist, 2000));
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == uid && validUser(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ---------- groups: only members can see them ----------
+    function validGroup(d) {
+      return d.keys().hasOnly(['name', 'code', 'memberIds', 'adminId', 'description', 'photo', 'watched'])
+        && text(d.name, 40) && d.name.size() > 0
+        && d.code is string && d.code.matches('^[A-Z0-9]{6}$')
+        && ids(d.memberIds, 100)
+        && d.adminId is string
+        && (opt(d, 'description') || text(d.description, 140))
+        && (opt(d, 'photo') || text(d.photo, 300000))
+        && (opt(d, 'watched') || ids(d.watched, 5000));
+    }
+
+    match /groups/{gid} {
+      allow read: if signedIn() && me() in resource.data.memberIds;
+
+      // The creator is the admin and only member, and the invite code is claimed in the same batch.
+      allow create: if signedIn()
+        && validGroup(request.resource.data)
+        && request.resource.data.adminId == me()
+        && request.resource.data.memberIds == [me()]
+        && getAfter(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid;
+
+      allow update: if signedIn()
+        && validGroup(request.resource.data)
+        && request.resource.data.adminId == resource.data.adminId
+        && request.resource.data.code == resource.data.code
+        && (
+          // The admin edits the name, description and photo.
+          (me() == resource.data.adminId && changedOnly(['name', 'description', 'photo']))
+          // Any member marks a movie as watched (the list only grows).
+          || (me() in resource.data.memberIds && changedOnly(['watched'])
+              && request.resource.data.watched.hasAll(resource.data.get('watched', [])))
+          // Someone who looked the code up adds themselves, and only themselves.
+          || (changedOnly(['memberIds'])
+              && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+              && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet()) == [me()].toSet())
+        );
+
+      // The admin deletes the group (the app clears its sub-collections first).
+      allow delete: if signedIn() && resource.data.adminId == me();
+
+      // One doc per member: { votes: { movieId: 'like' | 'skip' } }
+      match /votes/{uid} {
+        allow read: if isMember(gid);
+        allow create, update: if isMember(gid) && me() == uid
+          && request.resource.data.keys().hasOnly(['votes']) && request.resource.data.votes is map;
+        allow delete: if isAdmin(gid);
+      }
+
+      // Each member's "Add to swipe deck" queue. Private.
+      match /decks/{uid} {
+        allow read: if isMember(gid) && me() == uid;
+        allow create, update: if isMember(gid) && me() == uid
+          && request.resource.data.keys().hasOnly(['queue']) && ids(request.resource.data.queue, 500);
+        allow delete: if isAdmin(gid);
+      }
+
+      // Group reviews after watching, one per member per movie: id is "{movieId}__{uid}".
+      match /reviews/{rid} {
+        allow read: if isMember(gid);
+        allow create, update: if isMember(gid)
+          && request.resource.data.keys().hasOnly(['movieId', 'userId', 'stars', 'text', 'date'])
+          && request.resource.data.userId == me()
+          && rid == request.resource.data.movieId + '__' + me()
+          && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+          && text(request.resource.data.text, 280)
+          && request.resource.data.date is string;
+        allow delete: if isAdmin(gid);
+      }
+    }
+
+    // Invite codes: look up one code at a time, never list them.
+    match /groupCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['groupId'])
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.adminId == me()
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.code == code;
+      allow update: if false;
+      // Only when deleting the group (checked against the group as it was before the batch).
+      allow delete: if signedIn()
+        && get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.adminId == me();
+    }
+
+    // ---------- public reviews ----------
+    function validReview(d) {
+      return d.keys().hasOnly(['movieId', 'userId', 'stars', 'text', 'spoilers', 'withUserIds', 'createdAt', 'likes'])
+        && d.movieId is string
+        && d.stars is int && d.stars >= 1 && d.stars <= 5
+        && text(d.text, 1000)
+        && d.spoilers is bool
+        && (opt(d, 'withUserIds') || ids(d.withUserIds, 50))
+        && d.createdAt is string;
+    }
+
+    match /communityReviews/{rid} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && validReview(request.resource.data)
+        && request.resource.data.userId == me()
+        && request.resource.data.get('likes', []).size() == 0;
+
+      allow update: if signedIn() && (
+        // The author edits their review; likes stay as they are.
+        (resource.data.userId == me()
+          && validReview(request.resource.data)
+          && request.resource.data.userId == me()
+          && request.resource.data.get('likes', []) == resource.data.get('likes', []))
+        // Anyone else likes or unlikes it, touching only their own entry.
+        || (resource.data.userId != me()
+          && changedOnly(['likes'])
+          && request.resource.data.likes.toSet()
+               .difference(resource.data.get('likes', []).toSet())
+               .union(resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet()))
+             == [me()].toSet())
+      );
+
+      allow delete: if signedIn() && resource.data.userId == me();
+    }
+  }
+}

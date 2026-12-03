@@ -9,6 +9,7 @@ import { Page } from '../components/Page';
 import { useCurrentGroup, useCurrentUser, wait } from '../hooks/useCurrent';
 import { useStore } from '../store/useStore';
 import { useUI } from '../store/useUI';
+import { firebaseEnabled } from '../lib/firebase';
 import type { Group } from '../types';
 
 const inputClass =
@@ -53,7 +54,13 @@ export default function GroupsPage() {
     setCodeError('');
     setJoining(true);
     await wait();
-    const result = joinGroup(clean);
+    let result;
+    try {
+      result = await joinGroup(clean);
+    } catch {
+      setJoining(false);
+      return setCodeError("Couldn't join right now. Check your connection and try again.");
+    }
     setJoining(false);
     if (result === 'not-found') return setCodeError(`No group found with code ${clean}. Check the code and try again.`);
     setCode('');
@@ -174,7 +181,9 @@ export default function GroupsPage() {
             className={`${inputClass} border-text-secondary uppercase tracking-widest`}
           />
           <p id="group-code-hint" className="mt-2 text-sm text-text-secondary">
-            No backend yet, so codes only work for groups made on this device.
+            {firebaseEnabled
+              ? 'Ask a member for the code shown on their Groups page.'
+              : 'Demo mode: codes only work for groups made on this device.'}
           </p>
           {codeError && (
             <p id="group-code-error" role="alert" className="mt-2 text-sm font-bold">

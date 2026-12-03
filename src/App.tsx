@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { DoodleBackdrop } from './components/DoodleBackdrop';
 import { MovieDetailsModal } from './components/MovieDetailsModal';
 import { Navbar } from './components/Navbar';
 import { EmptyState, Page } from './components/Page';
 import { Toast } from './components/Toast';
 import { useCatalog } from './store/useCatalog';
+import { initFirebaseSession, useSession } from './lib/sync';
+import { SpinnerIcon } from './components/Icons';
 import GroupsPage from './pages/GroupsPage';
 import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
@@ -15,6 +17,7 @@ import SwipePage from './pages/SwipePage';
 import WatchlistPage from './pages/WatchlistPage';
 import ReviewsPage from './pages/ReviewsPage';
 import LoginPage from './pages/LoginPage';
+import TasteMatchPage from './pages/TasteMatchPage';
 
 function Footer() {
   const source = useCatalog((s) => s.source);
@@ -38,6 +41,7 @@ function ScrollToTop() {
 export default function App() {
   useEffect(() => {
     useCatalog.getState().load();
+    initFirebaseSession();
   }, []);
 
   return (
@@ -62,6 +66,16 @@ export default function App() {
 }
 
 function AppShell() {
+  const status = useSession((s) => s.status);
+  const { pathname } = useLocation();
+  if (status === 'signed-out') return <Navigate to="/login" replace state={{ from: pathname }} />;
+  if (status === 'loading')
+    return (
+      <main id="main" className="flex min-h-screen items-center justify-center gap-4 text-sm text-text-secondary" aria-busy>
+        <SpinnerIcon />
+        Loading your groups…
+      </main>
+    );
   return (
     <>
       <DoodleBackdrop />
@@ -75,6 +89,7 @@ function AppShell() {
         <Route path="/profile/:userId" element={<ProfilePage />} />
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/match" element={<TasteMatchPage />} />
         <Route
           path="*"
           element={

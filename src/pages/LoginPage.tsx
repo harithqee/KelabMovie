@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Logo';
 import { MovieImage } from '../components/MovieImage';
 import { SpinnerIcon } from '../components/Icons';
 import { usePool } from '../hooks/useCatalogData';
+import { useSession } from '../lib/sync';
 import { motionSeconds } from '../theme/tokens';
 import type { Movie } from '../types';
 
-// Visual only: no real Google auth. The button fakes a short wait, then goes home.
+// Google sign-in through Firebase Auth. Without Firebase keys (local demo mode) the button just goes home.
 
 function GoogleMark() {
   return (
@@ -57,11 +58,18 @@ export default function LoginPage() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [loading, setLoading] = useState(false);
   const signup = mode === 'signup';
+  const { status, error, signIn } = useSession();
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
 
-  const continueWithGoogle = () => {
+  const continueWithGoogle = async () => {
     setLoading(true);
-    window.setTimeout(() => navigate('/'), 1200);
+    const ok = await signIn();
+    setLoading(false);
+    if (ok) navigate(from, { replace: true });
   };
+
+  // Already signed in (e.g. opened /login directly): skip the card.
+  if (status === 'ready' && !loading) return <Navigate to={from} replace />;
 
   return (
     <main id="main" className="relative flex min-h-screen items-center justify-center overflow-hidden px-page py-16">
@@ -97,6 +105,12 @@ export default function LoginPage() {
           {loading ? <SpinnerIcon /> : <GoogleMark />}
           {loading ? 'Connecting to Google…' : signup ? 'Sign up with Google' : 'Continue with Google'}
         </button>
+
+        {error && (
+          <p role="alert" className="mt-5 text-center text-sm font-bold text-accent">
+            {error}
+          </p>
+        )}
 
         <p className="mt-8 text-center text-sm text-text-secondary">
           {signup ? 'Already a member?' : 'New to Kelab Movie?'}{' '}
