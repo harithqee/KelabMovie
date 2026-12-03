@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-surface-base font-sans text-sm font-normal text-text-primary antialiased;
+    line-height: 1.5;
+  }
+  /* Room for the mobile bottom tab bar (56px + safe area). */
+  @media (max-width: 767px) {
+    body {
+      padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    }
+  }
+  /* One focus ring everywhere: 2px accent with an offset. */
+  :focus-visible {
+    outline: 2px solid theme('colors.accent');
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Logo inline highlight: transparent letters with a thin light outline. */
+  .logo-inline {
+    color: transparent;
+    -webkit-text-stroke: 1px theme('colors.text.primary / 70%');
+  }
+  .logo-inline-accent {
+    color: transparent;
+    -webkit-text-stroke: 1px theme('colors.accent');
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      theme('colors.surface.strong') 25%,
+      theme('colors.text.secondary / 25%') 50%,
+      theme('colors.surface.strong') 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Login page poster wall: each column holds its posters twice, so -50% loops seamlessly. */
+@keyframes poster-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+.poster-drift-up {
+  animation: poster-drift 60s linear infinite;
+}
+.poster-drift-down {
+  animation: poster-drift 75s linear infinite reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster-drift-up,
+  .poster-drift-down {
+    animation: none;
+  }
+}
+
+/* Swipe page doodles: a slow hand-drawn wobble around each doodle's own tilt. */
+@keyframes doodle-wobble {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(var(--r));
+  }
+  50% {
+    transform: translate(-50%, calc(-50% - 6px)) rotate(calc(var(--r) + 3deg));
+  }
+}
+.doodle {
+  transform: translate(-50%, -50%) rotate(var(--r));
+  animation: doodle-wobble 7s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .doodle {
+    animation: none;
+  }
+}
