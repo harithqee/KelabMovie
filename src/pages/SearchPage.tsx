@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SearchIcon, SpinnerIcon } from '../components/Icons';
+import { SearchIcon } from '../components/Icons';
+import { SkeletonPosterCard } from '../components/Skeleton';
 import { GenreChips } from '../components/GenreChips';
 import { Page } from '../components/Page';
 import { PeopleResults, usePeopleSearch } from '../components/PeopleResults';
@@ -61,8 +62,7 @@ export default function SearchPage() {
       </div>
       <GenreChips genres={genres} active={term} onPick={setQuery} />
 
-      <p aria-live="polite" className="mt-8 flex items-center gap-3 text-sm text-text-secondary">
-        {searching && <SpinnerIcon />}
+      <p aria-live="polite" className="mt-8 text-sm text-text-secondary">
         {status}
       </p>
       {searchError && (
@@ -81,12 +81,18 @@ export default function SearchPage() {
           Movies <span className="font-normal text-text-secondary">({results.length})</span>
         </h2>
       )}
-      <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-        {results.map((m) => (
-          <li key={m.id}>
-            <PosterCard movie={m} />
-          </li>
-        ))}
+      <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6" aria-busy={searching || undefined}>
+        {searching
+          ? Array.from({ length: 12 }, (_, i) => (
+              <li key={`skeleton-${i}`}>
+                <SkeletonPosterCard />
+              </li>
+            ))
+          : results.map((m) => (
+              <li key={m.id}>
+                <PosterCard movie={m} />
+              </li>
+            ))}
       </ul>
     </Page>
   );

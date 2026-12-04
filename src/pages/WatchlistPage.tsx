@@ -8,7 +8,8 @@ import { EmptyState, Page } from '../components/Page';
 import { PosterCard } from '../components/PosterCard';
 import { GroupReviews, ReviewForm } from '../components/Reviews';
 import { Stars } from '../components/Stars';
-import { toMovies, useLookup } from '../hooks/useCatalogData';
+import { toMovies, useLookup, usePendingCount } from '../hooks/useCatalogData';
+import { SkeletonMediaCard, SkeletonPosterCard, SkeletonStatus } from '../components/Skeleton';
 import { useCurrentGroup, useCurrentUser, useGroupVotes, useGroupWishlists } from '../hooks/useCurrent';
 import { averageStars, matchedMovies, movieMeta } from '../lib/movies';
 import { useStore } from '../store/useStore';
@@ -96,32 +97,43 @@ function WishlistsPanel() {
           <CardsIcon /> Swipe through everyone's wishlists ({total})
         </Link>
       )}
-      {lists.map(({ user, ids }) => {
-        const movies = toMovies(ids, lookup);
-        const isMe = user.id === me.id;
-        const headingId = `wishlist-${user.id}`;
-        return (
-          <section key={user.id} aria-labelledby={headingId}>
-            <h2 id={headingId} className="text-md font-bold">
-              {isMe ? 'Your wishlist' : `${user.name}'s wishlist`} <span className="font-normal text-text-secondary">({movies.length})</span>
-            </h2>
-            {movies.length === 0 ? (
-              <p className="mt-3 text-sm text-text-secondary">
-                {isMe ? 'Nothing yet. Use the bookmark button on any poster or in a movie’s details.' : `${user.name} hasn't added anything yet.`}
-              </p>
-            ) : (
-              <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
-                {movies.map((m) => (
-                  <li key={m.id}>
-                    <PosterCard movie={m} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+      {lists.map(({ user, ids }) => (
+        <WishlistSection key={user.id} userId={user.id} name={user.name} ids={ids} isMe={user.id === me.id} />
+      ))}
     </div>
+  );
+}
+
+function WishlistSection({ userId, name, ids, isMe }: { userId: string; name: string; ids: string[]; isMe: boolean }) {
+  const lookup = useLookup();
+  const loadingCount = usePendingCount(ids);
+  const movies = toMovies(ids, lookup);
+  const headingId = `wishlist-${userId}`;
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="text-md font-bold">
+        {isMe ? 'Your wishlist' : `${name}'s wishlist`} <span className="font-normal text-text-secondary">({movies.length})</span>
+      </h2>
+      {loadingCount > 0 && <SkeletonStatus label={`Loading ${isMe ? 'your' : `${name}'s`} wishlist`} />}
+      {movies.length === 0 && loadingCount === 0 ? (
+        <p className="mt-3 text-sm text-text-secondary">
+          {isMe ? 'Nothing yet. Use the bookmark button on any poster or in a movie’s details.' : `${name} hasn't added anything yet.`}
+        </p>
+      ) : (
+        <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6">
+          {movies.map((m) => (
+            <li key={m.id}>
+              <PosterCard movie={m} />
+            </li>
+          ))}
+          {Array.from({ length: loadingCount }, (_, i) => (
+            <li key={`loading-${i}`}>
+              <SkeletonPosterCard />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -138,6 +150,7 @@ function MatchesPanel() {
   const matches = useMemo(() => matchedMovies(group, votes, lookup), [group, votes, lookup]);
   const upNext = matches.filter((m) => !watched?.includes(m.id));
   const seen = toMovies(watched ?? [], lookup);
+  const seenLoading = usePendingCount(watched ?? []);
   const reviewMovie = reviewId ? lookup[reviewId] : undefined;
 
   return (
@@ -167,7 +180,8 @@ function MatchesPanel() {
         <h2 id="watched" className="text-md font-bold">
           Watched ({seen.length})
         </h2>
-        {seen.length === 0 ? (
+        {seenLoading > 0 && <SkeletonStatus label="Loading watched movies" />}
+        {seen.length === 0 && seenLoading === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">Nothing watched yet. Mark a match as watched to review it together.</p>
         ) : (
           <ul className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -184,6 +198,11 @@ function MatchesPanel() {
                 </MovieListItem>
               );
             })}
+            {Array.from({ length: seenLoading }, (_, i) => (
+              <li key={`loading-${i}`}>
+                <SkeletonMediaCard />
+              </li>
+            ))}
           </ul>
         )}
       </section>

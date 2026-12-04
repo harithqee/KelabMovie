@@ -43,6 +43,4 @@ export function MovieImage({ src, alt, title, className = '', eager = false }: P
   );
 }
 
-export function SkeletonPoster() {
-  return <div className="shimmer aspect-[2/3] w-full rounded-xs" aria-hidden />;
-}
+export { SkeletonPoster } from './Skeleton';

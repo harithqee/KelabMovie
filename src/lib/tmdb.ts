@@ -181,6 +181,18 @@ export async function searchMovies(query: string, signal?: AbortSignal) {
   return page.results.filter((m) => m.release_date).map(toMovie);
 }
 
+/** One movie by id, with genres and runtime. Null if TMDB doesn't have it. */
+export async function fetchMovie(movieId: string, signal?: AbortSignal): Promise<Movie | null> {
+  const id = tmdbId(movieId);
+  if (!id) return null;
+  try {
+    return toMovie(await get<TmdbMovie>(`/movie/${id}`, {}, signal));
+  } catch (err) {
+    if (err instanceof TmdbError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export async function fetchRuntime(movieId: string, signal?: AbortSignal) {
   const id = tmdbId(movieId);
   if (!id) return null;

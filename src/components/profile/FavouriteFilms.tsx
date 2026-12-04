@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { useLookup, usePool } from '../../hooks/useCatalogData';
+import { useCatalogLoading, useLookup, usePendingCount, usePool } from '../../hooks/useCatalogData';
 import { useCurrentUser } from '../../hooks/useCurrent';
 import { useMovieSearch } from '../../hooks/useMovieSearch';
 import { MAX_FAVOURITES, useStore } from '../../store/useStore';
 import { useUI } from '../../store/useUI';
 import type { Movie } from '../../types';
 import { IconButton } from '../Button';
-import { PlusIcon, SearchIcon, SpinnerIcon, StarIcon, XIcon } from '../Icons';
+import { PlusIcon, SearchIcon, StarIcon, XIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { MovieImage } from '../MovieImage';
 import { Stars } from '../Stars';
 import { PeopleLinks } from '../PeopleLinks';
+import { Skeleton, SkeletonPosterCard, SkeletonStatus } from '../Skeleton';
 
 /**
  * Letterboxd-style "favourite films": up to four posters, each with that person's review.
@@ -20,23 +21,32 @@ export function FavouriteFilms({ userId, editable, isMe = false }: { userId: str
   const user = useStore((s) => s.users.find((u) => u.id === userId));
   const lookup = useLookup();
   const [picking, setPicking] = useState(false);
-  const favourites = (user?.favourites ?? []).map((id) => lookup[id]).filter((m): m is Movie => !!m);
-  const emptySlots = editable ? Math.max(0, MAX_FAVOURITES - favourites.length) : 0;
+  const ids = user?.favourites ?? [];
+  const favourites = ids.map((id) => lookup[id]).filter((m): m is Movie => !!m);
+  const loadingCount = usePendingCount(ids);
+  const filled = favourites.length + loadingCount;
+  // Your own profile shows the open "+" slots in view mode too, so you can add without editing.
+  const canAdd = editable || isMe;
+  const emptySlots = canAdd ? Math.max(0, MAX_FAVOURITES - filled) : 0;
 
   return (
     <section aria-labelledby="favourites-heading">
       <h2 id="favourites-heading" className="text-md font-bold">
-        Favourite films {editable && <span className="font-normal text-text-secondary">({favourites.length}/{MAX_FAVOURITES})</span>}
+        Favourite films {canAdd && <span className="font-normal text-text-secondary">({favourites.length}/{MAX_FAVOURITES})</span>}
       </h2>
-      {!editable && favourites.length === 0 && (
-        <p className="mt-3 text-sm text-text-secondary">
-          {isMe ? 'You haven’t picked any favourite films yet. Choose “Edit profile” to add some.' : `${user?.name ?? 'They'} hasn’t picked any favourite films yet.`}
-        </p>
+      {!isMe && !editable && filled === 0 && (
+        <p className="mt-3 text-sm text-text-secondary">{`${user?.name ?? 'They'} hasn’t picked any favourite films yet.`}</p>
       )}
-      <ul className="mt-5 grid grid-cols-4 gap-3 md:gap-5">
+      {loadingCount > 0 && <SkeletonStatus label="Loading favourite films" />}
+      <ul className={`grid grid-cols-4 gap-3 md:gap-5 ${filled === 0 && !canAdd ? '' : 'mt-5'}`}>
         {favourites.map((m) => (
           <li key={m.id}>
             <FavouriteCard movie={m} userId={userId} name={isMe ? 'You' : (user?.name ?? 'They')} editable={editable} isMe={isMe} />
+          </li>
+        ))}
+        {Array.from({ length: loadingCount }, (_, i) => (
+          <li key={`loading-${i}`}>
+            <FavouriteSkeleton />
           </li>
         ))}
         {Array.from({ length: emptySlots }, (_, i) => (
@@ -54,6 +64,17 @@ export function FavouriteFilms({ userId, editable, isMe = false }: { userId: str
       </ul>
       {picking && <FavouritePicker onClose={() => setPicking(false)} />}
     </section>
+  );
+}
+
+/** Same shape as FavouriteCard: poster, title, stars and a line of review. */
+function FavouriteSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-3">
+      <Skeleton className="aspect-[2/3] w-full shadow-card" />
+      <Skeleton className="h-3 w-4/5" />
+      <Skeleton className="h-3 w-1/2" />
+    </div>
   );
 }
 
@@ -126,6 +147,7 @@ function FavouritePicker({ onClose }: { onClose: () => void }) {
   const addFavourite = useStore((s) => s.addFavourite);
   const showToast = useUI((s) => s.showToast);
   const pool = usePool();
+  const catalogLoading = useCatalogLoading();
   const [query, setQuery] = useState('');
   const { term, results, searching, error } = useMovieSearch(query);
   const favs = user.favourites ?? [];
@@ -138,8 +160,10 @@ function FavouritePicker({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const loading = term ? searching : catalogLoading && pool.length === 0;
   let status = 'Popular right now. Search to find any film.';
-  if (term) status = searching ? 'Searching…' : `${results.length} ${results.length === 1 ? 'result' : 'results'}`;
+  if (loading) status = term ? 'Searching…' : 'Loading films…';
+  else if (term) status = `${results.length} ${results.length === 1 ? 'result' : 'results'}`;
 
   return (
     <Modal open onClose={onClose} labelledBy="fav-picker-title" className="max-w-2xl">
@@ -161,8 +185,7 @@ function FavouritePicker({ onClose }: { onClose: () => void }) {
             className="w-full rounded-sm border border-text-secondary bg-surface-base py-3 pl-12 pr-5 text-sm text-text-primary placeholder:text-text-secondary hover:border-text-primary"
           />
         </div>
-        <p aria-live="polite" className="flex items-center gap-2 text-sm text-text-secondary">
-          {searching && <SpinnerIcon />}
+        <p aria-live="polite" className="text-sm text-text-secondary">
           {status}
         </p>
         {error && (
@@ -170,8 +193,14 @@ function FavouritePicker({ onClose }: { onClose: () => void }) {
             {error}
           </p>
         )}
-        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-          {shown.map((m) => {
+        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4" aria-busy={loading || undefined}>
+          {loading &&
+            Array.from({ length: 8 }, (_, i) => (
+              <li key={`skeleton-${i}`}>
+                <SkeletonPosterCard />
+              </li>
+            ))}
+          {!loading && shown.map((m) => {
             const already = favs.includes(m.id);
             return (
               <li key={m.id}>

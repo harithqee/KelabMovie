@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { localCatalog } from '../lib/localCatalog';
-import { fetchCatalog, tmdbEnabled, type CatalogRows } from '../lib/tmdb';
+import { fetchCatalog, fetchMovie, tmdbEnabled, type CatalogRows } from '../lib/tmdb';
 import type { Movie } from '../types';
 
 const CACHE_MS = 6 * 60 * 60 * 1000; // refetch TMDB lists after 6 hours
@@ -19,13 +19,26 @@ interface CatalogState {
    */
   known: Record<string, Movie>;
   fetchedAt: number;
+  /** Ids `ensureMovies` is still fetching, so the UI can show placeholders for them. */
+  pending: string[];
   load: (force?: boolean) => Promise<void>;
   addMovies: (movies: Movie[]) => void;
+  /**
+   * Fetches movies this device hasn't seen yet (e.g. a favourite picked on another phone).
+   * Each id is tried once per session.
+   */
+  ensureMovies: (ids: string[]) => void;
   setRuntime: (movieId: string, runtime: number) => void;
 }
 
 const EMPTY_ROWS: CatalogRows = { trending: [], trendingMY: [], localFavs: [], topRated: [], genres: {} };
 let inflight: Promise<void> | null = null;
+
+// Movie ids already fetched or being fetched this session (also covers ones TMDB doesn't have).
+const requested = new Set<string>();
+const queue: string[] = [];
+let workers = 0;
+const MAX_WORKERS = 4;
 
 // Keep a runtime we already looked up when the same movie comes back from a list.
 const merge = (known: Record<string, Movie>, movies: Movie[]) => ({
@@ -43,6 +56,7 @@ export const useCatalog = create<CatalogState>()(
       rows: EMPTY_ROWS,
       known: {},
       fetchedAt: 0,
+      pending: [],
 
       load: (force = false) => {
         if (inflight) return inflight;
@@ -81,6 +95,38 @@ export const useCatalog = create<CatalogState>()(
       },
 
       addMovies: (movies) => set((st) => ({ known: merge(st.known, movies) })),
+
+      ensureMovies: (ids) => {
+        if (!tmdbEnabled) return;
+        const known = get().known;
+        const added: string[] = [];
+        for (const id of ids) {
+          if (id.startsWith('tmdb-') && !known[id] && !requested.has(id)) {
+            requested.add(id);
+            queue.push(id);
+            added.push(id);
+          }
+        }
+        if (added.length) set((st) => ({ pending: [...st.pending, ...added] }));
+        const work = async () => {
+          workers++;
+          try {
+            for (let id = queue.shift(); id; id = queue.shift()) {
+              try {
+                const movie = await fetchMovie(id);
+                if (movie) get().addMovies([movie]);
+              } catch {
+                requested.delete(id); // network or rate-limit error: allow a later retry
+              } finally {
+                set((st) => ({ pending: st.pending.filter((p) => p !== id) }));
+              }
+            }
+          } finally {
+            workers--;
+          }
+        };
+        while (workers < MAX_WORKERS && queue.length > 0) void work();
+      },
 
       setRuntime: (movieId, runtime) =>
         set((st) => (st.known[movieId] ? { known: { ...st.known, [movieId]: { ...st.known[movieId], runtime } } } : {})),

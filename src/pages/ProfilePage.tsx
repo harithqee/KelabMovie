@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { CheckIcon, ChevronRightIcon, PencilIcon, PlusIcon } from '../components/Icons';
+import { CheckIcon, ChevronRightIcon, PencilIcon, PlusIcon, ShareIcon } from '../components/Icons';
 import { MovieImage } from '../components/MovieImage';
 import { EmptyState, Page } from '../components/Page';
 import { AvatarEditor } from '../components/profile/AvatarEditor';
 import { FavouriteFilms } from '../components/profile/FavouriteFilms';
+import { ShareProfileModal } from '../components/profile/ShareProfileModal';
 import { ReviewCard } from '../components/reviews/ReviewCard';
+import { SkeletonMediaCard, SkeletonStatus } from '../components/Skeleton';
 import { Stars } from '../components/Stars';
-import { useLookup } from '../hooks/useCatalogData';
+import { useLookup, usePendingCount } from '../hooks/useCatalogData';
 import { useCurrentUser } from '../hooks/useCurrent';
 import { useTasteMatchWith } from '../hooks/useTasteMatches';
 import { useStore } from '../store/useStore';
@@ -63,6 +65,8 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
     [visibleGroups, watched, reviews, user.id, lookup],
   );
   const publicReviews = useMemo(() => allPublic.filter((r) => r.userId === user.id && lookup[r.movieId]), [allPublic, user.id, lookup]);
+  const reviewsLoading = usePendingCount(useMemo(() => allPublic.filter((r) => r.userId === user.id).map((r) => r.movieId), [allPublic, user.id]));
+  const watchedLoading = usePendingCount(useMemo(() => visibleGroups.flatMap((g) => watched[g.id] ?? []), [visibleGroups, watched]));
   const likesReceived = publicReviews.reduce((sum, r) => sum + r.likes.length, 0);
   const following = useStore((s) => s.following);
   const toggleFollow = useStore((s) => s.toggleFollow);
@@ -80,6 +84,12 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
   // Owner-only edit mode: photo, name and favourite films become editable.
   const [editing, setEditing] = useState(false);
   const canEdit = isMe && editing;
+  const [sharing, setSharing] = useState(false);
+  const shareButton = (
+    <Button variant="ghost" icon={<ShareIcon width={18} height={18} />} onClick={() => setSharing(true)}>
+      Share profile
+    </Button>
+  );
 
   return (
     <Page title={isMe ? 'Profile' : `${user.name}’s profile`}>
@@ -103,20 +113,23 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
             <div className="rounded-md bg-surface-strong p-7">
               <div className="flex flex-wrap items-center justify-between gap-5">
                 <h2 className="text-md font-bold">Edit profile</h2>
-                <Button size="sm" icon={<CheckIcon width={16} height={16} />} onClick={() => setEditing(false)}>
-                  Done
+                <Button type="submit" form="profile-details" size="sm" icon={<CheckIcon width={16} height={16} />}>
+                  Save changes
                 </Button>
               </div>
               <div className="mt-6">
                 <AvatarEditor />
               </div>
-              <DetailsForm />
+              <DetailsForm onSaved={() => setEditing(false)} />
               <p className="mt-6 text-sm text-text-secondary">You can also add or remove favourite films below while editing.</p>
             </div>
           ) : (
-            <Button variant="ghost" icon={<PencilIcon width={18} height={18} />} className="self-start" onClick={() => setEditing(true)}>
-              Edit profile
-            </Button>
+            <div className="flex flex-wrap gap-5">
+              <Button variant="ghost" icon={<PencilIcon width={18} height={18} />} onClick={() => setEditing(true)}>
+                Edit profile
+              </Button>
+              {shareButton}
+            </div>
           )
         ) : (
           <div className="flex flex-wrap gap-5">
@@ -129,11 +142,13 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
             >
               {iFollow ? 'Following' : 'Follow'}
             </Button>
+            {shareButton}
           </div>
         )}
       </div>
 
       {!canEdit && <MatchBanner user={user} isMe={isMe} />}
+      {sharing && <ShareProfileModal user={user} isMe={isMe} onClose={() => setSharing(false)} />}
 
       <div className="mt-12">
         <FavouriteFilms userId={user.id} editable={canEdit} isMe={isMe} />
@@ -143,7 +158,8 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
         <h2 id="public-reviews-heading" className="text-md font-bold">
           {your} reviews <span className="font-normal text-text-secondary">({publicReviews.length})</span>
         </h2>
-        {publicReviews.length === 0 ? (
+        {reviewsLoading > 0 && <SkeletonStatus label="Loading reviews" />}
+        {publicReviews.length === 0 && reviewsLoading === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
             {isMe ? (
               <>
@@ -164,16 +180,22 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
                 <ReviewCard review={r} movie={lookup[r.movieId]} />
               </li>
             ))}
+            {Array.from({ length: reviewsLoading }, (_, i) => (
+              <li key={`loading-${i}`}>
+                <SkeletonMediaCard />
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
-      {(isMe || entries.length > 0) && (
+      {(isMe || entries.length > 0 || watchedLoading > 0) && (
         <section aria-labelledby="watched-heading" className="mt-12">
           <h2 id="watched-heading" className="text-md font-bold">
             {isMe ? 'Watched & group reviews' : 'Watched with you'}
           </h2>
-          {entries.length === 0 ? (
+          {watchedLoading > 0 && <SkeletonStatus label="Loading watched movies" />}
+          {entries.length === 0 && watchedLoading === 0 ? (
             <p className="mt-3 text-sm text-text-secondary">
               Nothing watched yet. Matches you mark as watched on your{' '}
               <Link to="/watchlist" className="rounded-xs text-text-primary underline hover:text-accent">
@@ -202,6 +224,11 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
                   </div>
                 </li>
               ))}
+              {Array.from({ length: watchedLoading }, (_, i) => (
+                <li key={`loading-${i}`}>
+                  <SkeletonMediaCard />
+                </li>
+              ))}
             </ul>
           )}
         </section>
@@ -213,7 +240,7 @@ function ProfileView({ user, isMe }: { user: User; isMe: boolean }) {
 const MAX_BIO = 150;
 
 /** Display name and caption, saved together. */
-function DetailsForm() {
+function DetailsForm({ onSaved }: { onSaved: () => void }) {
   const user = useCurrentUser();
   const renameUser = useStore((s) => s.renameUser);
   const setBio = useStore((s) => s.setBio);
@@ -232,13 +259,17 @@ function DetailsForm() {
     e.preventDefault();
     if (!name.trim()) return setError('Your name can’t be empty.');
     setError('');
-    renameUser(name.trim());
-    setBio(bio);
-    showToast('Profile saved');
+    if (!unchanged) {
+      renameUser(name.trim());
+      setBio(bio);
+      showToast('Profile saved');
+    }
+    onSaved();
   };
 
   return (
-    <form onSubmit={onSave} noValidate className="mt-8 max-w-xl space-y-6">
+    // Submitted by the "Save changes" button in the Edit profile header.
+    <form id="profile-details" onSubmit={onSave} noValidate className="mt-8 max-w-xl space-y-6">
       <div>
         <label htmlFor="profile-name" className="text-sm">
           Display name
@@ -276,9 +307,6 @@ function DetailsForm() {
           {bio.length}/{MAX_BIO}
         </p>
       </div>
-      <Button type="submit" variant="secondary" icon={null} disabled={unchanged}>
-        Save changes
-      </Button>
     </form>
   );
 }

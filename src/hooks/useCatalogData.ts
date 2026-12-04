@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { localCatalog } from '../lib/localCatalog';
 import { fetchRuntime } from '../lib/tmdb';
 import { useCatalog } from '../store/useCatalog';
+import { useStore } from '../store/useStore';
 import type { Movie } from '../types';
 
 /** movieId -> Movie for the active source. */
@@ -27,6 +28,48 @@ export function usePool() {
 }
 
 export const useCatalogLoading = () => useCatalog((s) => s.status !== 'ready');
+
+/**
+ * How many of `ids` aren't loaded yet but are on their way (catalogue still loading, or
+ * being fetched by `useResolveSyncedMovies`). Show that many skeletons in their place.
+ */
+export function usePendingCount(ids: readonly string[]) {
+  const lookup = useLookup();
+  const loading = useCatalogLoading();
+  const pending = useCatalog((s) => s.pending);
+  return ids.filter((id) => !lookup[id] && (loading || pending.includes(id))).length;
+}
+
+/**
+ * Synced data (favourites, wishlists, votes, watched lists, reviews) can mention movies this
+ * device never loaded, e.g. ones picked on another phone. Fetch those so they show up.
+ */
+export function useResolveSyncedMovies() {
+  const ready = useCatalog((s) => s.status === 'ready' && s.source === 'tmdb');
+  const users = useStore((s) => s.users);
+  const wishlists = useStore((s) => s.wishlists);
+  const votes = useStore((s) => s.votes);
+  const watched = useStore((s) => s.watched);
+  const reviews = useStore((s) => s.reviews);
+  const communityReviews = useStore((s) => s.communityReviews);
+  const deckQueue = useStore((s) => s.deckQueue);
+
+  useEffect(() => {
+    if (!ready) return;
+    const ids = new Set<string>();
+    const addAll = (list: Iterable<string> | undefined) => {
+      for (const id of list ?? []) ids.add(id);
+    };
+    for (const u of users) addAll(u.favourites);
+    for (const list of Object.values(wishlists)) addAll(list);
+    for (const byUser of Object.values(votes)) for (const byMovie of Object.values(byUser)) addAll(Object.keys(byMovie));
+    for (const list of Object.values(watched)) addAll(list);
+    for (const byMovie of Object.values(reviews)) addAll(Object.keys(byMovie));
+    addAll(communityReviews.map((r) => r.movieId));
+    for (const list of Object.values(deckQueue)) addAll(list);
+    useCatalog.getState().ensureMovies([...ids]);
+  }, [ready, users, wishlists, votes, watched, reviews, communityReviews, deckQueue]);
+}
 
 /** TMDB list results have no runtime, so fetch it once when a movie is shown in detail. */
 export function useEnsureRuntime(movie: Movie | undefined) {

@@ -119,3 +119,15 @@ export const SpinnerIcon = ({ className = '', ...p }: P) => (
     <path d="M21 12a9 9 0 1 1-6.2-8.6" />
   </svg>
 );
+export const ShareIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3v12M7 8l5-5 5 5" />
+    <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+  </svg>
+);
+export const LinkIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </svg>
+);

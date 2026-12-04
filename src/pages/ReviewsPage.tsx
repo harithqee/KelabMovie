@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, Page } from '../components/Page';
 import { ReviewCard } from '../components/reviews/ReviewCard';
-import { useLookup } from '../hooks/useCatalogData';
+import { useLookup, usePendingCount } from '../hooks/useCatalogData';
+import { SkeletonMediaCard, SkeletonStatus } from '../components/Skeleton';
 import { useStore } from '../store/useStore';
 
 const SORTS = [
@@ -30,6 +31,10 @@ export default function ReviewsPage() {
     const list = reviews.filter((r) => lookup[r.movieId] && (!friendsOnly || friendIds.has(r.userId)));
     return sort === 'popular' ? [...list].sort((a, b) => b.likes.length - a.likes.length || b.createdAt.localeCompare(a.createdAt)) : list;
   }, [reviews, lookup, friendsOnly, friendIds, sort]);
+
+  const loadingCount = usePendingCount(
+    useMemo(() => reviews.filter((r) => !friendsOnly || friendIds.has(r.userId)).map((r) => r.movieId), [reviews, friendsOnly, friendIds]),
+  );
 
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -63,7 +68,8 @@ export default function ReviewsPage() {
       </div>
 
       <div className="mt-8">
-        {visible.length === 0 ? (
+        {loadingCount > 0 && <SkeletonStatus label="Loading reviews" />}
+        {visible.length === 0 && loadingCount === 0 ? (
           <EmptyState
             title="No reviews yet"
             text={friendsOnly ? 'Nobody in your groups has posted a review yet.' : 'Be the first: open any movie and choose “Write a review”.'}
@@ -74,6 +80,11 @@ export default function ReviewsPage() {
             {visible.map((r) => (
               <li key={r.id}>
                 <ReviewCard review={r} movie={lookup[r.movieId]} />
+              </li>
+            ))}
+            {Array.from({ length: loadingCount }, (_, i) => (
+              <li key={`loading-${i}`}>
+                <SkeletonMediaCard />
               </li>
             ))}
           </ul>
