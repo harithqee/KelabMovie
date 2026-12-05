@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useStore } from '../store/useStore';
 
 const SIZES = {
@@ -12,6 +13,8 @@ type Size = keyof typeof SIZES;
 
 /** Round avatar: the profile photo if there is one, otherwise initials. Decorative (the name is always shown nearby). */
 export function Avatar({ name, src, size = 'sm' }: { name: string; src?: string; size?: Size }) {
+  // A photo that fails to load shows initials instead of a broken image.
+  const [failedSrc, setFailedSrc] = useState<string>();
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -23,7 +26,12 @@ export function Avatar({ name, src, size = 'sm' }: { name: string; src?: string;
       aria-hidden
       className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-accent bg-surface-strong font-bold text-text-primary ${SIZES[size]}`}
     >
-      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : initials || '?'}
+      {src && failedSrc !== src ? (
+        // No referrer: Google profile photos turn away requests that carry the page's address.
+        <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
+      ) : (
+        initials || '?'
+      )}
     </span>
   );
 }

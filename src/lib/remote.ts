@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { fbDb, firebaseEnabled } from './firebase';
+import { imageFileToAvatar } from './image';
 import type { CommunityReview, Group, Review, User, Vote } from '../types';
 
 /**
@@ -42,11 +43,22 @@ export const groupReviewId = (movieId: string, userId: string) => `${movieId}__$
 
 export type UserDoc = Omit<User, 'id'> & { following?: string[]; wishlist?: string[] };
 
-/** Creates the profile the first time someone signs in. Never overwrites an existing one. */
+/**
+ * Creates the profile the first time someone signs in. Never overwrites an existing one, except to
+ * replace a Google photo address with a saved copy of the photo (see savedGooglePhoto).
+ */
 export async function ensureUserDoc(uid: string, name: string, photoURL: string | null) {
   const ref = doc(db(), 'users', uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) return;
+  if (snap.exists()) {
+    // Photos the person uploaded are already saved copies; only Google addresses are swapped.
+    const current = snap.data().avatar as string | undefined;
+    if (current && isGooglePhoto(current) && photoURL) {
+      const saved = await savedGooglePhoto(photoURL);
+      if (saved) await updateDoc(ref, { avatar: saved });
+    }
+    return;
+  }
   const data: UserDoc & { createdAt: string } = {
     name: name.trim().slice(0, 30) || 'Movie fan',
     favourites: [],
@@ -54,8 +66,31 @@ export async function ensureUserDoc(uid: string, name: string, photoURL: string 
     wishlist: [],
     createdAt: new Date().toISOString(),
   };
-  if (photoURL) data.avatar = photoURL;
+  if (photoURL) data.avatar = (await savedGooglePhoto(photoURL)) ?? photoURL;
   await setDoc(ref, data);
+}
+
+const isGooglePhoto = (src: string) => /^https:\/\/[^/]*googleusercontent\.com\//.test(src);
+
+/**
+ * A saved 256px copy of the Google profile photo, or null if Google won't let the page read it.
+ * Older Google photo addresses (/a-/...) never can be read by a page, and the share card can only
+ * draw photos it can read, so the photo is kept as a copy instead of an address.
+ */
+async function savedGooglePhoto(photoURL: string): Promise<string | null> {
+  if (!isGooglePhoto(photoURL)) return null;
+  const big = photoURL.replace(/=s\d+(-c)?$/, '=s256-c');
+  for (const url of big === photoURL ? [photoURL] : [big, photoURL]) {
+    try {
+      const res = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      return await imageFileToAvatar(new File([blob], 'google-photo', { type: blob.type || 'image/jpeg' }));
+    } catch {
+      // Not readable: try the next address, or keep the address.
+    }
+  }
+  return null;
 }
 
 export function updateProfile(uid: string, fields: { name?: string; avatar?: string | null; bio?: string | null; favourites?: string[] }) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
-import { toPng } from 'html-to-image';
+import { toCanvas } from 'html-to-image';
 import { useLookup } from '../../hooks/useCatalogData';
 import { MAX_FAVOURITES } from '../../store/useStore';
 import { useUI } from '../../store/useUI';
@@ -12,6 +12,86 @@ import { CheckIcon, DownloadIcon, LinkIcon, ShareIcon, XIcon } from '../Icons';
 import { Logo } from '../Logo';
 import { Modal } from '../Modal';
 import { MovieImage } from '../MovieImage';
+
+const PIXEL_RATIO = 3;
+
+/**
+ * Downloads a picture again as data the page may read, so it can be drawn onto the saved image.
+ * No referrer: Google profile photos turn away requests that carry the page's address.
+ * No cache, plus a marker in the address: the browser's copy from showing the picture can't be read.
+ */
+async function loadReadable(src: string): Promise<HTMLImageElement> {
+  const remote = /^https?:/.test(src);
+  const url = remote ? `${src}${src.includes('?') ? '&' : '?'}kmcard=${Date.now()}` : src;
+  const res = await fetch(url, remote ? { mode: 'cors', referrerPolicy: 'no-referrer', cache: 'no-store' } : {});
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const objectUrl = URL.createObjectURL(await res.blob());
+  const img = new Image();
+  img.src = objectUrl;
+  try {
+    await img.decode();
+  } finally {
+    // Decoded pixels stay usable after the address is released.
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }
+  return img;
+}
+
+/** True if a picture shown on the page can be copied onto a canvas (the browser may forbid it). */
+function canCopy(img: HTMLImageElement) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const ctx = c.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, 1, 1);
+    ctx.getImageData(0, 0, 1, 1);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Draws the card's photo and posters onto the exported canvas, each in its place, cropped like
+ * object-fit: cover and clipped to its rounded frame. The export itself leaves pictures out: Safari
+ * often draws them blank. Positions come from offsets, which ignore the card's tilt.
+ */
+async function pastePhotos(canvas: HTMLCanvasElement, card: HTMLElement) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const scale = canvas.width / card.offsetWidth;
+  const jobs = [...card.querySelectorAll('img')].map((shown) => {
+    const src = shown.currentSrc || shown.src;
+    let x = card.clientLeft;
+    let y = card.clientTop;
+    for (let el: HTMLElement | null = shown; el && el !== card; el = el.offsetParent as HTMLElement | null) {
+      x += el.offsetLeft + (el === shown ? 0 : el.clientLeft);
+      y += el.offsetTop + (el === shown ? 0 : el.clientTop);
+    }
+    const w = shown.offsetWidth;
+    const h = shown.offsetHeight;
+    // The rounding is on the picture's frame (its parent, which clips it).
+    const radius = Math.min(parseFloat(getComputedStyle(shown.parentElement ?? shown).borderTopLeftRadius) || 0, w / 2, h / 2);
+    const picture = loadReadable(src).catch(() => (shown.complete && shown.naturalWidth && canCopy(shown) ? shown : null));
+    return { x, y, w, h, radius, picture };
+  });
+  for (const { x, y, w, h, radius, picture } of jobs) {
+    const pic = await picture;
+    if (!pic || !w || !h || !pic.naturalWidth) continue;
+    const frame = w / h;
+    const ratio = pic.naturalWidth / pic.naturalHeight;
+    const sw = ratio > frame ? pic.naturalHeight * frame : pic.naturalWidth;
+    const sh = ratio > frame ? pic.naturalHeight : pic.naturalWidth / frame;
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.clip();
+    ctx.drawImage(pic, (pic.naturalWidth - sw) / 2, (pic.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+    ctx.restore();
+  }
+}
 
 export function profileUrl(userId: string) {
   return `${window.location.origin}/profile/${userId}`;
@@ -27,32 +107,87 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const cardRef = useRef<HTMLElement>(null);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
-  /** Renders the card (flat, without the glare and sheen) to a PNG and downloads it. */
-  const saveImage = async () => {
+  const fileName = `${user.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile'}-kelab-movie.png`;
+  const shareText = isMe ? 'Check out my favourite films on Kelab Movie' : `Check out ${user.name}’s favourite films on Kelab Movie`;
+
+  /** Renders the card (flat, without the glare and sheen) to a PNG. */
+  const renderCard = async () => {
     const node = cardRef.current;
-    if (!node) return;
+    if (!node) throw new Error('Card not ready');
+    // Wait for the photo and posters, then a couple of frames so the posters' fade-in state has applied.
+    await Promise.all([...node.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined)));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const canvas = await toCanvas(node, {
+      pixelRatio: PIXEL_RATIO,
+      style: { transform: 'none' },
+      // Pictures are left out here and drawn on afterwards; so are the glare and sheen.
+      filter: (n: HTMLElement) => !(n instanceof HTMLImageElement) && !(n instanceof HTMLElement && 'noExport' in n.dataset),
+    });
+    await pastePhotos(canvas, node);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Empty image');
+    return new File([blob], fileName, { type: 'image/png' });
+  };
+
+  // Render the image ahead of time so Share opens the share sheet straight away:
+  // Safari refuses to open it if too much time passes after the tap.
+  const cardFile = useRef<Promise<File> | null>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      cardFile.current = renderCard();
+      cardFile.current.catch(() => (cardFile.current = null));
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, []);
+  const getCardFile = () => (cardFile.current ??= renderCard());
+
+  /**
+   * Phones can't download into the photo library from a web page (iOS puts files in Files, in-app browsers
+   * block downloads), so there the share sheet opens with the image: it has "Save Image". Computers download it.
+   */
+  const saveImage = async () => {
     setSaving(true);
     try {
-      const dataUrl = await toPng(node, {
-        pixelRatio: 3,
-        // Refetch images: the browser's cached copies of posters were loaded without CORS headers and can't be read.
-        cacheBust: true,
-        style: { transform: 'none' },
-        filter: (n) => !(n instanceof HTMLElement && 'noExport' in n.dataset),
-        // A poster or photo that can't be fetched becomes blank instead of failing the whole image.
-        imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',
-      });
+      const file = await getCardFile();
+      const isPhone = window.matchMedia('(pointer: coarse)').matches;
+      if (isPhone && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+        } catch (e) {
+          // Closing the sheet is fine; anything else falls through to opening the image.
+          if (e instanceof DOMException && e.name === 'AbortError') return;
+          openImage(file);
+        }
+        return;
+      }
+      if (isPhone) {
+        openImage(file);
+        return;
+      }
+      const href = URL.createObjectURL(file);
       const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = `${user.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile'}-kelab-movie.png`;
+      a.href = href;
+      a.download = file.name;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
       showToast('Card saved as an image');
     } catch {
+      cardFile.current = null;
       showToast('Couldn’t save the image. Try again.');
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Last resort on phones: show the image on its own so it can be pressed and held to save. */
+  const openImage = (file: File) => {
+    const href = URL.createObjectURL(file);
+    if (window.open(href, '_blank')) showToast('Press and hold the image to save it');
+    else window.location.assign(href);
   };
 
   const copy = async () => {
@@ -66,15 +201,27 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
     }
   };
 
+  /** Shares the card image with the link. Falls back to the link alone where images can't be shared. */
   const share = async () => {
+    setSharing(true);
     try {
-      await navigator.share({
-        title: `${user.name} on Kelab Movie`,
-        text: isMe ? 'Check out my favourite films on Kelab Movie' : `Check out ${user.name}’s favourite films on Kelab Movie`,
-        url,
-      });
+      let file: File | null = null;
+      try {
+        file = await getCardFile();
+      } catch {
+        cardFile.current = null;
+      }
+      if (file && navigator.canShare?.({ files: [file] })) {
+        // Some apps drop the url field when a file is attached, so the link goes in the text as well.
+        await navigator.share({ files: [file], title: `${user.name} on Kelab Movie`, text: `${shareText}
+${url}` });
+      } else {
+        await navigator.share({ title: `${user.name} on Kelab Movie`, text: shareText, url });
+      }
     } catch {
       // Dismissed the share sheet: nothing to do.
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -137,7 +284,7 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
             {saving ? 'Saving…' : 'Save image'}
           </Button>
           {canNativeShare && (
-            <Button variant="accent" icon={<ShareIcon width={18} height={18} />} onClick={share} className="flex-1">
+            <Button variant="accent" icon={<ShareIcon width={18} height={18} />} loading={sharing} onClick={share} className="flex-1">
               Share
             </Button>
           )}
