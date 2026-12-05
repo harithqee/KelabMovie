@@ -1,13 +1,14 @@
-import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
+import { toPng } from 'html-to-image';
 import { useLookup } from '../../hooks/useCatalogData';
 import { MAX_FAVOURITES } from '../../store/useStore';
 import { useUI } from '../../store/useUI';
 import type { Movie, User } from '../../types';
 import { Avatar } from '../Avatar';
 import { Button, IconButton } from '../Button';
-import { CheckIcon, LinkIcon, ShareIcon, XIcon } from '../Icons';
+import { CheckIcon, DownloadIcon, LinkIcon, ShareIcon, XIcon } from '../Icons';
 import { Logo } from '../Logo';
 import { Modal } from '../Modal';
 import { MovieImage } from '../MovieImage';
@@ -24,6 +25,35 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
   const url = profileUrl(user.id);
   const favourites = (user.favourites ?? []).map((id) => lookup[id]).filter((m): m is Movie => !!m);
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const cardRef = useRef<HTMLElement>(null);
+  const [saving, setSaving] = useState(false);
+
+  /** Renders the card (flat, without the glare and sheen) to a PNG and downloads it. */
+  const saveImage = async () => {
+    const node = cardRef.current;
+    if (!node) return;
+    setSaving(true);
+    try {
+      const dataUrl = await toPng(node, {
+        pixelRatio: 3,
+        // Refetch images: the browser's cached copies of posters were loaded without CORS headers and can't be read.
+        cacheBust: true,
+        style: { transform: 'none' },
+        filter: (n) => !(n instanceof HTMLElement && 'noExport' in n.dataset),
+        // A poster or photo that can't be fetched becomes blank instead of failing the whole image.
+        imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',
+      });
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${user.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile'}-kelab-movie.png`;
+      a.click();
+      showToast('Card saved as an image');
+    } catch {
+      showToast('Couldn’t save the image. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const copy = async () => {
     try {
@@ -55,7 +85,7 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
           Share {isMe ? 'your' : `${user.name}’s`} profile
         </h2>
 
-        <TiltCard label={`Profile card for ${user.name}`}>
+        <TiltCard label={`Profile card for ${user.name}`} cardRef={cardRef}>
           <div className="flex items-start justify-between gap-5">
             <div className="flex min-w-0 items-center gap-5">
               <Avatar name={user.name} src={user.avatar} size="lg" />
@@ -103,6 +133,9 @@ export function ShareProfileModal({ user, isMe, onClose }: { user: User; isMe: b
           <Button variant="ghost" icon={copied ? <CheckIcon width={18} height={18} /> : <LinkIcon width={18} height={18} />} onClick={copy} className="flex-1">
             {copied ? 'Copied' : 'Copy link'}
           </Button>
+          <Button variant="ghost" icon={<DownloadIcon width={18} height={18} />} loading={saving} onClick={saveImage} className="flex-1">
+            {saving ? 'Saving…' : 'Save image'}
+          </Button>
           {canNativeShare && (
             <Button variant="accent" icon={<ShareIcon width={18} height={18} />} onClick={share} className="flex-1">
               Share
@@ -124,7 +157,7 @@ const CARD_BG = '#000000';
  * Card that tilts towards the pointer (mouse or finger) with a moving glare and holo sheen,
  * then springs back when released. Flat and static when the OS asks for reduced motion.
  */
-function TiltCard({ label, children }: { label: string; children: ReactNode }) {
+function TiltCard({ label, cardRef, children }: { label: string; cardRef: RefObject<HTMLElement>; children: ReactNode }) {
   const reduce = useReducedMotion();
   // Pointer position across the card, 0..1 on each axis. 0.5 = centre.
   const px = useMotionValue(0.5);
@@ -182,6 +215,7 @@ function TiltCard({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div style={{ perspective: 900 }}>
       <motion.article
+        ref={cardRef}
         aria-label={label}
         onPointerEnter={engage}
         onPointerDown={engage}
@@ -198,8 +232,8 @@ function TiltCard({ label, children }: { label: string; children: ReactNode }) {
         <CardDoodle />
         {!reduce && (
           <>
-            <motion.div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen transition-opacity duration-fast" style={{ background: sheen, opacity: active ? 0.9 : 0.35 }} />
-            <motion.div aria-hidden className="pointer-events-none absolute inset-0 transition-opacity duration-fast" style={{ background: glare, opacity: glareOpacity }} />
+            <motion.div data-no-export aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen transition-opacity duration-fast" style={{ background: sheen, opacity: active ? 0.9 : 0.35 }} />
+            <motion.div data-no-export aria-hidden className="pointer-events-none absolute inset-0 transition-opacity duration-fast" style={{ background: glare, opacity: glareOpacity }} />
           </>
         )}
         <div className="relative">{children}</div>
