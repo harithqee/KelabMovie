@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SearchIcon } from '../components/Icons';
 import { SkeletonPosterCard } from '../components/Skeleton';
@@ -8,7 +8,9 @@ import { PeopleResults, usePeopleSearch } from '../components/PeopleResults';
 import { PosterCard } from '../components/PosterCard';
 import { usePool } from '../hooks/useCatalogData';
 import { useMovieSearch } from '../hooks/useMovieSearch';
+import { fetchTrendingToday } from '../lib/tmdb';
 import { useCatalog } from '../store/useCatalog';
+import type { Movie } from '../types';
 
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -29,6 +31,22 @@ export default function SearchPage() {
   }, [term, pool, titleHits]);
 
   const people = usePeopleSearch(q);
+
+  // Shown while the box is empty: today's TMDB trending, or the loaded movies without TMDB.
+  const addMovies = useCatalog((s) => s.addMovies);
+  const [trending, setTrending] = useState<Movie[]>([]);
+  useEffect(() => {
+    if (source !== 'tmdb') return;
+    const ctrl = new AbortController();
+    fetchTrendingToday(ctrl.signal)
+      .then((movies) => {
+        addMovies(movies);
+        setTrending(movies);
+      })
+      .catch(() => {}); // fall back to the loaded movies
+    return () => ctrl.abort();
+  }, [source, addMovies]);
+  const browse = trending.length ? trending : pool;
 
   const setQuery = (value: string) => setParams(value ? { q: value } : {}, { replace: true });
 
@@ -81,6 +99,9 @@ export default function SearchPage() {
           Movies <span className="font-normal text-text-secondary">({results.length})</span>
         </h2>
       )}
+      {!term && browse.length > 0 && (
+        <h2 className="mt-10 text-md font-bold">{trending.length ? "Today's trending" : 'Browse movies'}</h2>
+      )}
       <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 md:grid-cols-6" aria-busy={searching || undefined}>
         {searching
           ? Array.from({ length: 12 }, (_, i) => (
@@ -88,7 +109,7 @@ export default function SearchPage() {
                 <SkeletonPosterCard />
               </li>
             ))
-          : results.map((m) => (
+          : (term ? results : browse).map((m) => (
               <li key={m.id}>
                 <PosterCard movie={m} />
               </li>

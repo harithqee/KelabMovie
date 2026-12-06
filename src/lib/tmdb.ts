@@ -176,6 +176,11 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogData> {
   return { movies: [...byId.values()], pool: [...byId.keys()], rows };
 }
 
+export async function fetchTrendingToday(signal?: AbortSignal) {
+  const page = await get<TmdbPage>('/trending/movie/day', {}, signal);
+  return page.results.filter(usable).map(toMovie);
+}
+
 export async function searchMovies(query: string, signal?: AbortSignal) {
   const page = await get<TmdbPage>('/search/movie', { query, include_adult: 'false' }, signal);
   return page.results.filter((m) => m.release_date).map(toMovie);
