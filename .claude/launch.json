@@ -4,14 +4,57 @@
     {
       "name": "flickpick-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
       "port": 5173
     },
     {
       "name": "kelab-emulators-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:emulators", "--", "--port", "5174", "--strictPort"],
+      "runtimeArgs": [
+        "run",
+        "dev:emulators",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
       "port": 5174
+    },
+    {
+      "name": "remotion-studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "demo-video",
+        "run",
+        "dev",
+        "--",
+        "--no-open",
+        "--port=3000"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "kelab-demo-1573",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--mode",
+        "demo",
+        "--port",
+        "1573",
+        "--strictPort"
+      ],
+      "port": 1573
     }
   ]
 }
