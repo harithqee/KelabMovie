@@ -12,12 +12,29 @@ Click the image to watch the 42-second demo ([KelabDemo.mp4](KelabDemo.mp4)). Th
 
 ## Features
 
-| | |
-| --- | --- |
-| ![Swipe with family](docs/images/swipe.png) | **Swipe together.** Everyone in the group likes or skips. When you all like the same film, it's a match. |
-| ![Your Kelab profile](docs/images/profile.png) | **Your profile.** Pin your top 4 films, follow people, and find your movie twin. |
-| ![Share your card](docs/images/share-card.png) | **Share your card.** Post your profile card anywhere; friends scan the QR code to see your favourite films. |
-| ![100K+ movies to review](docs/images/reviews.png) | **100K+ movies.** Search all of TMDB, mark films watched with your group, and write reviews. |
+### Swipe together
+
+![Swipe with family](docs/images/swipe.png)
+
+Everyone in the group likes or skips. When you all like the same film, it's a match.
+
+### Your profile
+
+![Your Kelab profile](docs/images/profile.png)
+
+Pin your top 4 films, follow people, and find your movie twin.
+
+### Share your card
+
+![Share your card](docs/images/share-card.png)
+
+Post your profile card anywhere. Friends scan the QR code to see your favourite films.
+
+### 100K+ movies
+
+![100K+ movies to review](docs/images/reviews.png)
+
+Search all of TMDB, mark films watched with your group, and write reviews.
 
 ## Tech
 
@@ -119,29 +136,3 @@ src/
                           Toast, Avatar, Page, Icons
   pages/                  Home, Swipe, Watchlist, Groups, Profile, Search
 ```
-
-## QA checklist
-
-**States**
-- [ ] With a TMDB key, rows, the hero and the swipe card show shimmer skeletons while TMDB loads. Use DevTools network throttling to see them longer.
-- [ ] A wrong key shows the "Couldn't load movies from TMDB" banner with "Try again", and sample movies load instead.
-- [ ] *The Long Exposure* shows a fallback card with its title.
-- [ ] The long title is cut to 1 line on posters and 2 lines in the hero and details.
-- [ ] "Your group's matches" shows "No matches yet — start swiping!" in a group with no matches (create a new group to see it). Other empty rows are hidden.
-- [ ] Buttons have visible hover, active, focus and disabled states. "Save review", "Create group" and "Join group" show a spinner while they work.
-- [ ] Errors: saving a review with no stars, creating a group with no name, and joining with a bad or unknown code all show a message.
-- [ ] "Add to swipe deck" is disabled with a clear label once a movie is queued or swiped.
-
-**Keyboard**
-- [ ] The first Tab shows "Skip to content". After that, Tab moves through the nav, the hero buttons, then each poster and its quick buttons.
-- [ ] Every focused element has a 2px purple ring with an offset.
-- [ ] The poster hover panel also opens on keyboard focus.
-- [ ] Modals move focus inside, keep Tab inside, close on Esc, and return focus to the button that opened them.
-- [ ] On Swipe, ← skips and → likes. The Skip and Like buttons work too.
-- [ ] Stars: Tab to the rating, change it with the arrow keys, and a screen reader reads "N stars".
-
-**Responsive & motion**
-- [ ] At 375px: the hero is shorter, rows show about 3 posters and scroll by touch, arrows are hidden, and the nav links move to a second line.
-- [ ] On desktop: about 6 posters per row, and the arrow buttons scroll the row and hide at each end.
-- [ ] The navbar is transparent at the top and turns solid black once you scroll.
-- [ ] With "reduce motion" turned on in the OS, posters don't scale, the shimmer doesn't move, and modals and cards don't slide.
