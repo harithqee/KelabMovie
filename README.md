@@ -12,6 +12,8 @@ I'm a solo participant in the IlmuCode Hackathon, building Kelab Movie.
 
 It started as a simple idea for my family movie night, for those times when none of us could decide what to watch. Then it grew into something bigger. As a film lover myself, I really enjoy showcasing my favourite films, and I wanted a place where everyone can do the same.
 
+And then Spotify Wrapped dropped 🎧 Seeing everyone share their Wrapped and find their twin got me thinking: why not do that for movies? That's where the **find your movie twin** idea came from 🤝
+
 Here's how it works: you swipe through movies, right on the ones you love and left on the ones you don't.
 
 - 👪 **Watch together:** if everyone in your group swipes right on the same movie, it's a match, so you all get to watch the movie everyone wants.
@@ -71,7 +73,7 @@ Pin your top 4 films and follow people. **Movie twin** finds the people on Kelab
 
 ![Who's your movie twin?](docs/images/movie-twin.png)
 
-Who's your movie twin? 🤝 Kelab Movie compares your favourite films, swipes, reviews and wishlist, then reveals who matches your taste. Peel the sticker off from any corner to see who it is!
+Who's your movie twin? 🤝 Kelab Movie compares your favourite films, swipes, reviews and wishlist, then reveals who matches your taste. Peel the sticker off from any corner to see who it is! The idea came right after Spotify Wrapped came out, when everyone was finding their twin 🎧
 
 ### Share your card
 
