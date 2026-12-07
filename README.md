@@ -4,6 +4,43 @@ Swipe on movies with friends and family. When everyone in the group likes the sa
 
 **Live:** https://kelabmovie.web.app
 
+## About
+
+Hello Malaysian movie community! 🎬
+
+I'm a solo participant in the IlmuCode Hackathon, building Kelab Movie.
+
+It started as a simple idea for my family movie night, for those times when none of us could decide what to watch. Then it grew into something bigger. As a film lover myself, I really enjoy showcasing my favourite films, and I wanted a place where everyone can do the same.
+
+Here's how it works: you swipe through movies, right on the ones you love and left on the ones you don't.
+
+- 👪 **Watch together:** if everyone in your group swipes right on the same movie, it's a match, so you all get to watch the movie everyone wants.
+- 🤝 **Movie twin:** the app finds the people whose taste is closest to yours, an idea inspired by Spotify Wrapped.
+- 🎞️ **Showcase:** put your favourite movies on your profile.
+
+I'd really appreciate your input: what are your all-time favourite movies, and how would you want to showcase them (top 5 list, posters, short reviews, something else)?
+
+Try it here: https://kelabmovie.web.app
+
+Built using IlmuCode, with a lil help from other AI tools (pinky promise hihi 🤞). Thank you so much! 🙏
+
+## Welcome to the club! 🎉
+
+![New Kelab Movie members and their top 4 films](docs/images/new-members.webp)
+
+Hamood, Tarvin, Aidil, Abid, Amirul, Arif, Zulhaziq and Rukainie just joined Kelab Movie. Thank you for joining us! Say hi and check out their top 4 🍿
+
+## Real users. Real reactions. 💬
+
+![What people said after trying Kelab Movie](docs/images/user-reviews.webp)
+
+What people said after trying Kelab Movie:
+
+- **Iqbal Ismail:** "Waitt cm tinder tpi tuj movies kee" / "Nice doo idea"
+- **Firas:** "bapak gempak your ui bro" / "the peeling thing and tilting profile very lawa"
+- **Adlan:** "this is so cool man"
+- **Zulhaziq:** "Damnnnn" / "Semart dooo"
+
 ## Demo video
 
 [![Watch the Kelab Movie demo video](docs/images/thumbnail.png)](KelabDemo.mp4)
@@ -22,7 +59,7 @@ Everyone in the group likes or skips. When you all like the same film, it's a ma
 
 ![Your Kelab profile](docs/images/profile.png)
 
-Pin your top 4 films, follow people, and find your movie twin.
+Pin your top 4 films and follow people. **Movie twin** finds the people on Kelab Movie whose taste is closest to yours, an idea inspired by Spotify Wrapped.
 
 ### Share your card
 

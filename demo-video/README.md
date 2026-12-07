@@ -2,7 +2,7 @@
 
 [![Watch the Kelab Movie demo video](../docs/images/thumbnail.png)](../KelabDemo.mp4)
 
-The 42-second Kelab Movie promo ([KelabDemo.mp4](../KelabDemo.mp4)), built with [Remotion](https://www.remotion.dev). 1920×1080 at 30 fps.
+The 42-second Kelab Movie promo ([KelabDemo.mp4](../KelabDemo.mp4)), built with [Remotion](https://www.remotion.dev). 1920×1080 at 30 fps. Made for my solo entry in the IlmuCode Hackathon 🎬 Check the [main README](../README.md) for the story behind the app!
 
 ## Scenes
 
