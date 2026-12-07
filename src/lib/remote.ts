@@ -25,6 +25,7 @@ import type { CommunityReview, Group, Review, User, Vote } from '../types';
  *   groups/{gid}/votes/{uid}             votes: { movieId: 'like' | 'skip' }
  *   groups/{gid}/decks/{uid}             queue: movieId[]   (private to that member)
  *   groups/{gid}/reviews/{movieId__uid}  movieId, userId, stars, text, date
+ *   soloSwipes/{uid}                     votes: { movieId: vote }, queue: movieId[]   (swiping outside a group, private)
  *   groupCodes/{code}                    groupId            (lets people join without seeing every group)
  *   communityReviews/{id}                movieId, userId, stars, text, spoilers, withUserIds[], createdAt, likes[]
  */
@@ -171,11 +172,20 @@ export const markWatched = (groupId: string, movieId: string) =>
 
 // ---------- swiping ----------
 
+/** Deck id used in place of a group id when someone swipes without being in a group. */
+export const SOLO_DECK = 'solo';
+
+const soloRef = (uid: string) => doc(db(), 'soloSwipes', uid);
+
 export const castVote = (groupId: string, uid: string, movieId: string, vote: Vote) =>
-  fire('vote', () => setDoc(doc(db(), 'groups', groupId, 'votes', uid), { votes: { [movieId]: vote } }, { merge: true }));
+  fire('vote', () =>
+    setDoc(groupId === SOLO_DECK ? soloRef(uid) : doc(db(), 'groups', groupId, 'votes', uid), { votes: { [movieId]: vote } }, { merge: true }),
+  );
 
 export const setDeck = (groupId: string, uid: string, queue: string[]) =>
-  fire('setDeck', () => setDoc(doc(db(), 'groups', groupId, 'decks', uid), { queue }));
+  fire('setDeck', () =>
+    groupId === SOLO_DECK ? setDoc(soloRef(uid), { queue }, { merge: true }) : setDoc(doc(db(), 'groups', groupId, 'decks', uid), { queue }),
+  );
 
 // ---------- reviews ----------
 

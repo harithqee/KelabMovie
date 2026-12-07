@@ -62,7 +62,7 @@ function RoundAction({ label, onClick, disabled, pressed, children }: { label: s
   );
 }
 
-const deckButtonText = { available: 'Add to swipe deck', queued: 'In your swipe deck', swiped: 'Already swiped', 'no-group': 'Join a group to swipe' };
+const deckButtonText = { available: 'Add to swipe deck', queued: 'In your swipe deck', swiped: 'Already swiped' };
 
 function DetailsContent({ movie, onClose }: { movie: Movie; onClose: () => void }) {
   const status = useDeckStatus(movie.id);

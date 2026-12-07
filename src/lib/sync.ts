@@ -10,7 +10,7 @@ import {
 import { collection, doc, limit, onSnapshot, orderBy, query, where, type Unsubscribe } from 'firebase/firestore';
 import { create } from 'zustand';
 import { fbAuth, fbDb, firebaseEnabled, googleProvider } from './firebase';
-import { ensureUserDoc, type UserDoc } from './remote';
+import { ensureUserDoc, SOLO_DECK, type UserDoc } from './remote';
 import { deckKey, useStore } from '../store/useStore';
 import type { CommunityReview, Group, GroupVotes, Review, User } from '../types';
 
@@ -171,6 +171,19 @@ function startSync(uid: string) {
         }));
       },
       logError('groups'),
+    ),
+
+    // My swipes outside any group, and the "Add to swipe deck" queue that goes with them.
+    onSnapshot(
+      doc(db, 'soloSwipes', uid),
+      (snap) => {
+        const data = snap.data();
+        set((s) => ({
+          votes: { ...s.votes, [SOLO_DECK]: { [uid]: (data?.votes ?? {}) as GroupVotes[string] } },
+          deckQueue: { ...s.deckQueue, [deckKey(SOLO_DECK, uid)]: (data?.queue ?? []) as string[] },
+        }));
+      },
+      logError('solo swipes'),
     ),
 
     // Public reviews feed, newest first.

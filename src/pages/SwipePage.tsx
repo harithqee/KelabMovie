@@ -7,10 +7,10 @@ import { MovieImage } from '../components/MovieImage';
 import { EmptyState, Page } from '../components/Page';
 import { SwipeCard } from '../components/SwipeCard';
 import { toMovies, useCatalogLoading, useEnsureRuntime, useLookup } from '../hooks/useCatalogData';
-import { useCurrentGroup, useCurrentUser, useGroupVotes, useGroupWishlists } from '../hooks/useCurrent';
-import { useSearchParams } from 'react-router-dom';
+import { useCurrentGroup, useCurrentUser, useDeckVotes, useGroupWishlists } from '../hooks/useCurrent';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useCatalog } from '../store/useCatalog';
-import { deckKey, useStore } from '../store/useStore';
+import { deckId, deckKey, useStore } from '../store/useStore';
 import { useUI } from '../store/useUI';
 import type { Vote } from '../types';
 
@@ -20,8 +20,8 @@ export default function SwipePage() {
   const lookup = useLookup();
   const user = useCurrentUser();
   const group = useCurrentGroup();
-  const votes = useGroupVotes();
-  const queue = useStore((s) => (group ? s.deckQueue[deckKey(group.id, user.id)] : undefined));
+  const votes = useDeckVotes();
+  const queue = useStore((s) => s.deckQueue[deckKey(deckId(s), user.id)]);
   const vote = useStore((s) => s.vote);
   const [dir, setDir] = useState(1);
   const [matchId, setMatchId] = useState<string | null>(null);
@@ -86,17 +86,9 @@ export default function SwipePage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [decide]);
 
-  if (!group) {
-    return (
-      <Page title="Swipe">
-        <EmptyState title="You're not in a group yet" text="Create a group or join one with a code, then swipe on movies together." action={{ to: '/groups', label: 'Create or join a group' }} />
-      </Page>
-    );
-  }
-
   return (
     <Page
-      title={`Swipe with ${group.name}`}
+      title={group ? `Swipe with ${group.name}` : 'Swipe'}
       compactOnMobile
       subtitle="Tap the card for details. Drag it or use the buttons: right to like, left to skip."
     >
@@ -106,7 +98,7 @@ export default function SwipePage() {
           {(
             [
               { id: 'all', label: 'All movies', icon: <CardsIcon width={18} height={18} /> },
-              { id: 'wishlists', label: `Group wishlists (${wishlistIds.length})`, icon: <BookmarkIcon width={18} height={18} /> },
+              { id: 'wishlists', label: `${group ? 'Group wishlists' : 'My wishlist'} (${wishlistIds.length})`, icon: <BookmarkIcon width={18} height={18} /> },
             ] as const
           ).map((d) => (
             <button
@@ -135,18 +127,22 @@ export default function SwipePage() {
           wishlistIds.length === 0 ? (
             <EmptyState
               title="No wishlists yet"
-              text={`Add movies to your wishlist with the bookmark button on any poster, and ask the others in ${group.name} to do the same.`}
+              text={`Add movies to your wishlist with the bookmark button on any poster${group ? `, and ask the others in ${group.name} to do the same` : ''}.`}
               action={{ to: '/', label: 'Browse movies' }}
             />
           ) : (
             <EmptyState
               title="You've swiped every wishlist movie"
-              text="Check the group's matches, or switch back to All movies to keep going."
-              action={{ to: '/watchlist', label: 'Open watchlist' }}
+              text={group ? "Check the group's matches, or switch back to All movies to keep going." : 'Switch back to All movies to keep going.'}
+              action={group ? { to: '/watchlist', label: 'Open watchlist' } : { to: '/', label: 'Browse movies' }}
             />
           )
         ) : (
-          <EmptyState title="You've swiped through everything" text="Check your watchlist for matches, or switch user to swipe as someone else in the group." action={{ to: '/watchlist', label: 'Open watchlist' }} />
+          group ? (
+            <EmptyState title="You've swiped through everything" text="Check your watchlist for matches, or switch user to swipe as someone else in the group." action={{ to: '/watchlist', label: 'Open watchlist' }} />
+          ) : (
+            <EmptyState title="You've swiped through everything" text="Create or join a group to match movies with friends." action={{ to: '/groups', label: 'Create or join a group' }} />
+          )
         )
       ) : (
         // Clip sideways at the screen edges (page padding is 4% of <main> = 4.348% of this box), so a card
@@ -172,7 +168,9 @@ export default function SwipePage() {
               </span>
             )}
             <p>
-              {others.length === 0
+              {!group
+                ? <span className="text-text-secondary">Swiping solo. <Link to="/groups" className="font-bold text-text-primary underline">Join a group</Link> to match with friends.</span>
+                : others.length === 0
                 ? 'Invite people to your group to start matching.'
                 : likedBy.length === others.length
                   ? <><strong className="text-accent">Everyone else liked this.</strong> Like it to match!</>

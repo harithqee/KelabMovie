@@ -102,6 +102,16 @@ service cloud.firestore {
       }
     }
 
+    // Swipes made outside any group: { votes: { movieId: 'like' | 'skip' }, queue: movieId[] }. Private.
+    match /soloSwipes/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['votes', 'queue'])
+        && (opt(request.resource.data, 'votes') || request.resource.data.votes is map)
+        && (opt(request.resource.data, 'queue') || ids(request.resource.data.queue, 500));
+      allow delete: if false;
+    }
+
     // Invite codes: look up one code at a time, never list them.
     match /groupCodes/{code} {
       allow get: if signedIn();

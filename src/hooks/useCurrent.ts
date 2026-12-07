@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { deckKey, useStore } from '../store/useStore';
+import { deckId, deckKey, useStore } from '../store/useStore';
 import type { GroupVotes } from '../types';
 
 const EMPTY_VOTES: GroupVotes = {};
@@ -11,27 +11,30 @@ export const useCurrentGroup = () => useStore((s) => s.groups.find((g) => g.id =
 export const useGroupVotes = () =>
   useStore((s) => (s.currentGroupId ? s.votes[s.currentGroupId] : undefined)) ?? EMPTY_VOTES;
 
-export type DeckStatus = 'available' | 'queued' | 'swiped' | 'no-group';
+/** Votes in the deck being swiped: the open group's, or the user's solo deck. */
+export const useDeckVotes = () => useStore((s) => s.votes[deckId(s)]) ?? EMPTY_VOTES;
+
+export type DeckStatus = 'available' | 'queued' | 'swiped';
 
 export const useDeckStatus = (movieId: string): DeckStatus =>
   useStore((s) => {
-    if (!s.currentGroupId) return 'no-group';
-    if (s.votes[s.currentGroupId]?.[s.currentUserId]?.[movieId]) return 'swiped';
-    if (s.deckQueue[deckKey(s.currentGroupId, s.currentUserId)]?.includes(movieId)) return 'queued';
+    const gid = deckId(s);
+    if (s.votes[gid]?.[s.currentUserId]?.[movieId]) return 'swiped';
+    if (s.deckQueue[deckKey(gid, s.currentUserId)]?.includes(movieId)) return 'queued';
     return 'available';
   });
 
 export const useInMyWishlist = (movieId: string) =>
   useStore((s) => (s.wishlists[s.currentUserId] ?? []).includes(movieId));
 
-/** Members of the current group (current user first) with their wishlist ids. */
+/** Members of the current group (current user first) with their wishlist ids. Just the current user when not in a group. */
 export function useGroupWishlists() {
   const users = useStore((s) => s.users);
   const wishlists = useStore((s) => s.wishlists);
   const currentUserId = useStore((s) => s.currentUserId);
   const group = useCurrentGroup();
   return useMemo(() => {
-    const members = users.filter((u) => group?.memberIds.includes(u.id));
+    const members = users.filter((u) => (group ? group.memberIds.includes(u.id) : u.id === currentUserId));
     members.sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0));
     return members.map((user) => ({ user, ids: wishlists[user.id] ?? [] }));
   }, [users, wishlists, currentUserId, group]);

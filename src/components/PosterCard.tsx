@@ -12,7 +12,6 @@ export const deckLabel = (status: DeckStatus, title: string) =>
     available: `Add ${title} to swipe deck`,
     queued: `${title} is already in your swipe deck`,
     swiped: `You already swiped on ${title}`,
-    'no-group': 'Join a group to use the swipe deck',
   })[status];
 
 /** Current user's wishlist state for a movie, with a toggle that confirms via toast. */

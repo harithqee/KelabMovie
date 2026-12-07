@@ -59,7 +59,10 @@ interface Actions {
 
 export const MAX_FAVOURITES = 4;
 
-export const deckKey =(groupId: string, userId: string) => `${groupId}:${userId}`;
+export const deckKey = (groupId: string, userId: string) => `${groupId}:${userId}`;
+
+/** Where swipes go: the open group, or the user's own solo deck when they're not in one. */
+export const deckId = (s: { currentGroupId: string | null }) => s.currentGroupId ?? remote.SOLO_DECK;
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(groups: Group[]) {
@@ -264,9 +267,8 @@ export const useStore = create<Data & Actions>()(
 
       vote: (movieId, v) => {
         const s = get();
-        const gid = s.currentGroupId;
+        const gid = deckId(s);
         const uid = s.currentUserId;
-        if (!gid) return false;
         const groupVotes: GroupVotes = { ...s.votes[gid], [uid]: { ...s.votes[gid]?.[uid], [movieId]: v } };
         const key = deckKey(gid, uid);
         const group = s.groups.find((g) => g.id === gid);
@@ -318,12 +320,12 @@ export const useStore = create<Data & Actions>()(
 
       addToDeck: (movieId) => {
         const s = get();
-        if (!s.currentGroupId) return;
-        const key = deckKey(s.currentGroupId, s.currentUserId);
+        const gid = deckId(s);
+        const key = deckKey(gid, s.currentUserId);
         const queue = s.deckQueue[key] ?? [];
         if (queue.includes(movieId)) return;
         set({ deckQueue: { ...s.deckQueue, [key]: [movieId, ...queue] } });
-        remote.setDeck(s.currentGroupId, s.currentUserId, [movieId, ...queue]);
+        remote.setDeck(gid, s.currentUserId, [movieId, ...queue]);
       },
 
       markWatched: (movieId) => {
