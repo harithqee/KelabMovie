@@ -26,13 +26,19 @@ Built using IlmuCode, with a lil help from other AI tools (pinky promise hihi �
 
 ## Welcome to the club! 🎉
 
-![New Kelab Movie members and their top 4 films](docs/images/new-members.webp)
+![New Kelab Movie members and their top 4 films](docs/images/new-members.png)
 
 Hamood, Tarvin, Aidil, Abid, Amirul, Arif, Zulhaziq and Rukainie just joined Kelab Movie. Thank you for joining us! Say hi and check out their top 4 🍿
 
+## They're on Kelab Movie. You should be too 👀
+
+![Kelab Movie members and their favourite films](docs/images/community.png)
+
+Real people, real favourites. Pin your top 4, share your card, find your movie twin.
+
 ## Real users. Real reactions. 💬
 
-![What people said after trying Kelab Movie](docs/images/user-reviews.webp)
+![What people said after trying Kelab Movie](docs/images/user-reactions.png)
 
 What people said after trying Kelab Movie:
 
@@ -60,6 +66,12 @@ Everyone in the group likes or skips. When you all like the same film, it's a ma
 ![Your Kelab profile](docs/images/profile.png)
 
 Pin your top 4 films and follow people. **Movie twin** finds the people on Kelab Movie whose taste is closest to yours, an idea inspired by Spotify Wrapped.
+
+### Find your movie twin
+
+![Who's your movie twin?](docs/images/movie-twin.png)
+
+Who's your movie twin? 🤝 Kelab Movie compares your favourite films, swipes, reviews and wishlist, then reveals who matches your taste. Peel the sticker off from any corner to see who it is!
 
 ### Share your card
 
